@@ -6,6 +6,7 @@ Claude skills by [@umxr](https://github.com/umxr).
 |---|---|
 | [`hig-review`](skills/hig-review/SKILL.md) | Reviews an iOS app's entire UI and interactions against Apple's Human Interface Guidelines, proposes brand-preserving changes for your approval, then implements them with subagents. |
 | [`inspect`](skills/inspect/SKILL.md) | Inspects a whole codebase — single project, monorepo or polyglot. Writes a reusable `CONTEXT.md` (layout, how the pieces connect, build/run/test, config, gotchas) and a complete, evidence-backed `CODEBASE_REPORT.md` of what looks wrong. |
+| [`ios-splash`](skills/ios-splash/SKILL.md) | Designs and builds an iOS launch experience: a compliant static launch screen plus a short animated splash that hands off seamlessly into the first screen. SwiftUI and UIKit first, with recipes for Expo, bare React Native, Flutter and Capacitor. |
 | [`security-audit`](https://github.com/cloudflare/security-audit-skill/tree/main/skills/security-audit) | Cloudflare's source-first security audit: recon, coverage-led hunting, independent validation, and structured findings. Pulled from upstream (see [Upstream skills](#upstream-skills)). |
 
 ## Install
@@ -37,6 +38,11 @@ Replace `hig-review` with any skill name from the table. Use `-L` so `cp` follow
 /inspect reconciliation logic   # whole repo, deep-dive on a focus
 ```
 
+```
+/ios-splash                     # inspect the app and propose a concept
+/ios-splash logo draw-on        # build a specific concept
+```
+
 `hig-review` only runs when you invoke it (`disable-model-invocation: true`), because a full review and implementation is a long, expensive run.
 
 ### Flow
@@ -60,6 +66,17 @@ Nested agents need Claude Code's default spawn depth (`CLAUDE_CODE_MAX_SUBAGENT_
    - **`CODEBASE_REPORT.md`** holds the complete findings, not abridged. It has a TL;DR ending in "Fix first", then one entry per finding with location, evidence (including what was confirmed by running in a throwaway copy) and a fix, plus the focus deep-dive and anything not covered. Secret values are always masked, and a bundled check (`scripts/check_secrets.py`) verifies no file leaks any part of one before Claude replies.
 
    The chat reply stays short: the TL;DR, what to fix first, and the file paths.
+
+### How `/ios-splash` works
+
+It treats the launch as two layers. The **launch screen** is drawn by the system before the app runs: static, cached, and per Apple's guidelines plain and near-identical to what comes next. The **splash** is the app's own first second, where the animation lives. The skill makes the last frame of the first match the first frame of the second, then ends the animation on the real first screen.
+
+1. **Inspect.** Stack, deployment target, current launch config, the first screen, brand assets and startup work.
+2. **Choose one concept** from the brand (settle and reveal, shape reveal, travel to place, draw-on, assemble, symbol effect, bloom), or build only the launch screen when a splash wouldn't suit the app.
+3. **Build both layers.** `UILaunchScreen` or a storyboard, then the splash: cold launch only, dismissed when the intro has played and the app is ready (with a cap), Reduce Motion and dark mode handled, hidden from VoiceOver.
+4. **Verify** on a simulator when there is one (fresh install, frame-by-frame recording, dark mode, Reduce Motion) and report what still needs a device.
+
+Unlike `hig-review`, Claude can pick this skill up without the slash command when you ask for a splash or launch screen.
 
 ## Upstream skills
 
