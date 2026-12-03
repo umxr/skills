@@ -1,0 +1,6 @@
+<a class="card" href="{{ product.url }}">
+  {{ product.featured_image | image_url: width: 1200 | image_tag: loading: 'eager', class: 'card__image' }}
+  <h3 class="card__title">{{ product.title }}</h3>
+  <span class="card__price">{{ product.price | money }}</span>
+  <script type="application/json" class="card__data">{{ product | json }}</script>
+</a>

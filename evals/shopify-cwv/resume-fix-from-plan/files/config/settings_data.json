@@ -1,0 +1,8 @@
+{
+  "current": {
+    "blocks": {
+      "1001": { "type": "shopify://apps/klaviyo-email-marketing-sms/blocks/klaviyo-onsite-embed/2632fe16-c075-4321-a88b-50b567f42507", "disabled": false, "settings": {} },
+      "1002": { "type": "shopify://apps/hotjar/blocks/tracking/8d5d3e0f-aaaa-bbbb-cccc-0123456789ab", "disabled": false, "settings": {} }
+    }
+  }
+}

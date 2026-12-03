@@ -1,0 +1,14 @@
+<header class="site-header">
+  <a href="{{ routes.root_url }}" class="site-header__logo">
+    <img src="{{ section.settings.logo | image_url: width: 400 }}" alt="{{ shop.name }}">
+  </a>
+  <nav>
+    {% for link in linklists.main-menu.links %}
+      <a href="{{ link.url }}">{{ link.title }}</a>
+    {% endfor %}
+  </nav>
+  <a href="{{ routes.cart_url }}" class="site-header__cart"><span class="cart-count">{{ cart.item_count }}</span></a>
+</header>
+{% schema %}
+{ "name": "Header", "settings": [{ "type": "image_picker", "id": "logo", "label": "Logo" }] }
+{% endschema %}

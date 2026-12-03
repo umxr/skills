@@ -7,6 +7,7 @@ Claude skills by [@umxr](https://github.com/umxr).
 | [`hig-review`](skills/hig-review/SKILL.md) | Reviews an iOS app's entire UI and interactions against Apple's Human Interface Guidelines, proposes brand-preserving changes for your approval, then implements them with subagents. |
 | [`inspect`](skills/inspect/SKILL.md) | Inspects a whole codebase — single project, monorepo or polyglot. Writes a reusable `CONTEXT.md` (layout, how the pieces connect, build/run/test, config, gotchas) and a complete, evidence-backed `CODEBASE_REPORT.md` of what looks wrong. |
 | [`ios-splash`](skills/ios-splash/SKILL.md) | Designs and builds an iOS launch experience: a compliant static launch screen plus a short animated splash that hands off seamlessly into the first screen. SwiftUI and UIKit first, with recipes for Expo, bare React Native, Flutter and Capacitor. |
+| [`shopify-cwv`](skills/shopify-cwv/SKILL.md) | Audits a Shopify theme store for Core Web Vitals with real measurements (Lighthouse medians, an in-page probe, field data), prices every app by subtraction, then implements the fixes with subagents on unpublished theme copies and re-measures in rounds toward a Lighthouse score of 100. |
 | [`security-audit`](https://github.com/cloudflare/security-audit-skill/tree/main/skills/security-audit) | Cloudflare's source-first security audit: recon, coverage-led hunting, independent validation, and structured findings. Pulled from upstream (see [Upstream skills](#upstream-skills)). |
 
 ## Install
@@ -43,7 +44,14 @@ Replace `hig-review` with any skill name from the table. Use `-L` so `cp` follow
 /ios-splash logo draw-on        # build a specific concept
 ```
 
-`hig-review` only runs when you invoke it (`disable-model-invocation: true`), because a full review and implementation is a long, expensive run.
+```
+/shopify-cwv my-store.myshopify.com              # audit, fix, re-measure
+/shopify-cwv my-store.myshopify.com audit-only   # audit and plan, no code change
+/shopify-cwv my-store.myshopify.com safe-only    # no moonshot branch
+/shopify-cwv verify                              # after you publish: live store against the run's budget
+```
+
+`hig-review` and `shopify-cwv` only run when you invoke them (`disable-model-invocation: true`), because a full run is long and expensive.
 
 ### Flow
 

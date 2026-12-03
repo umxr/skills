@@ -1,0 +1,11 @@
+body{margin:0;font-family:Poppins,sans-serif;line-height:1.5}
+.site-header{display:flex;justify-content:space-between;padding:16px}
+.site-header__logo img{height:40px;width:auto}
+.hero{min-height:70vh;background-size:cover;background-position:center;opacity:0;transition:opacity .6s}
+.hero--ready{opacity:1}
+.hero__title{font-weight:700;font-size:2.5rem}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+@media(min-width:990px){.grid{grid-template-columns:repeat(4,1fr)}}
+.card__image{width:100%;height:auto}
+.button{background:#1f4d2b;color:#fff;padding:12px 20px;border:0}
+.product__media img{width:100%}

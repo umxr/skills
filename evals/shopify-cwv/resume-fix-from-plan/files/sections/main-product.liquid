@@ -1,0 +1,25 @@
+<div class="product">
+  <div class="product__media">
+    {% for media in product.media %}
+      <img src="{{ media | image_url: width: 2000 }}" alt="{{ media.alt | escape }}" loading="lazy">
+    {% endfor %}
+  </div>
+  <div class="product__info">
+    <h1>{{ product.title }}</h1>
+    <p class="product__price">{{ product.selected_or_first_available_variant.price | money }}</p>
+    {% form 'product', product %}
+      <select name="id">
+        {% for variant in product.variants %}
+          <option value="{{ variant.id }}">{{ variant.title }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" name="add" class="button">Add to cart</button>
+      {{ form | payment_button }}
+    {% endform %}
+    <div class="product__description rte">{{ product.description }}</div>
+    <div class="jdgm-widget jdgm-preview-badge" data-id="{{ product.id }}"></div>
+  </div>
+</div>
+{% schema %}
+{ "name": "Product", "settings": [] }
+{% endschema %}

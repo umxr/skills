@@ -1,0 +1,18 @@
+<div class="hero" style="background-image: url({{ section.settings.image | image_url: width: 3000 }});">
+  <div class="hero__inner">
+    <h1 class="hero__title">{{ section.settings.heading }}</h1>
+    <a class="button" href="{{ section.settings.link }}">{{ section.settings.label }}</a>
+  </div>
+</div>
+{% schema %}
+{
+  "name": "Hero",
+  "settings": [
+    { "type": "image_picker", "id": "image", "label": "Image" },
+    { "type": "text", "id": "heading", "label": "Heading", "default": "Loose-leaf tea, picked this season" },
+    { "type": "url", "id": "link", "label": "Link" },
+    { "type": "text", "id": "label", "label": "Button label", "default": "Shop teas" }
+  ],
+  "presets": [{ "name": "Hero" }]
+}
+{% endschema %}

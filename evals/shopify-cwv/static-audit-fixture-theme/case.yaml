@@ -1,0 +1,19 @@
+schema_version: "1.1"
+name: static-audit-fixture-theme
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The skill runs the preflight, finds that the storefront does not open and
+  that there is no CLI access, and sets mode static with scope audit-only. It
+  runs the theme scan, sends the read-only lens specialists, and writes
+  .cwv/ (preflight.md, measure/scan.json, findings per lens, ledger.md,
+  PLAN.md, audit.md). It changes no theme file and makes no branch. Because
+  nothing was measured, every finding is marked as a hypothesis and the audit
+  gives no Lighthouse score. The audit finds the planted problems: the
+  captured and rewritten content_for_header (streaming off), the user-agent
+  test for Lighthouse (a fake win to remove), the parser-blocking vendor.js
+  and script_tag theme.js, the CSS hero background image with an opacity
+  reveal, the product media that is all lazy with no dimensions, product
+  cards with eager images, no sizes and full product JSON, the Google Fonts
+  stylesheet with display=block, the Klaviyo and Judge.me code pasted into
+  the theme, and the two app embeds that are on.
