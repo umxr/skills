@@ -28,7 +28,7 @@ Read this before you write a finding (specialists), build or change the plan (bo
 
 Written for agents to execute from. Terse and structured, no prose for humans.
 
-1. **Context:** stack, brand summary, brand tests reference, and plan status (`proposed`, then `approved` along with a one-line summary of the user's changes). The implementation orchestrator adds three lines when it starts: `Branch:`, `Base:` and `Baseline:`.
+1. **Context:** stack, brand summary, brand tests reference, and plan status (`proposed`, then `approved` along with a one-line summary of the user's changes). The implementation orchestrator adds four lines when it starts: `Branch:`, `Base:`, `Baseline:` and `Check files:`.
 2. **Tasks,** ordered by dependency (tokens → components → screens), each as:
    ```
    ### HIG-012 Sev: Major | Conf: static | Bucket: Adapt | Effort: S
@@ -42,7 +42,7 @@ Written for agents to execute from. Terse and structured, no prose for humans.
    Depends on: HIG-003
    Owner: — | Status: todo
    ```
-   `Status` is one of `todo`, `in-progress @ <the commit the round started from>`, `done`, `blocked: <question or reason>`, `dropped: user` (the user dropped it) or `dropped: kept` (the chosen Discuss option keeps the element). `Owner` holds the files the task may edit, from the moment it is `in-progress`.
+   `Status` is one of `todo`, `in-progress @ <the commit the round started from>`, `done`, `blocked: <question or reason>`, `dropped: user` (the user dropped it) or `dropped: kept` (the user's choice keeps the element). `Owner` holds the files the task may edit, from the moment it is `in-progress`.
 3. **Decisions:** one entry per Discuss task, by ID: the options, the recommendation and (after approval) the chosen option. The task's Change line holds the recommended option until the user picks another.
 4. **Kept on purpose:** brand choices left alone, each with its file and its brand source. Agents must not touch these, and the implementation checks the final diff against the files named here.
 5. **Uncertain / needs device check:** logged, not actioned.

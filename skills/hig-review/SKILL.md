@@ -93,12 +93,12 @@ Spawn one `general-purpose` agent with this prompt (fill in the values):
 Tell the user in one line that the review is running and what will come back. Then wait for the result. Don't start review work of your own while it runs.
 
 When the result arrives:
-- Check that `.hig-review/proposal.md` and `.hig-review/HIG_REVIEW.md` exist. If the orchestrator failed or stopped early, tell the user what it reported and offer to run it again. It resumes from its files.
+- Check that `.hig-review/proposal.md` and `.hig-review/HIG_REVIEW.md` exist. If they don't, tell the user what the orchestrator reported. A stop on purpose (no iOS app, no screen matches the scope) is the answer. After a failure, offer to run it again: it resumes from its files.
 - Compare the tree. The first command shows added, deleted and staged paths. The second lists each file written since the record, also in untracked and ignored folders (`ios/`, `node_modules/`), which `git status` can't show:
 
   ```sh
   { git status --porcelain --untracked-files=all; git diff HEAD 2>/dev/null | git hash-object --stdin; } | diff .hig-review/tree-before.txt -
-  find . -type f -newer .hig-review/tree-before.txt -not -path './.git/*' -not -path './.hig-review/*' | head -50
+  find . -type f -newer .hig-review/tree-before.txt -not -path './.git/*' -not -path './.hig-review/*' -not -name .DS_Store | head -50
   ```
 
   Any output means the project changed during the review. Show the user the paths before the proposal. If the user didn't make the change, the review did: say so as a failure of the gate, and don't tidy it up yourself.
@@ -124,16 +124,16 @@ User's words: <verbatim reply>
 Changes:
 - <one line per change, e.g. "drop HIG-014", "HIG-021 → option B", "keep custom tab bar as brand", "add: larger tap area on the Settings rows">
 Answers:
-- <added in Step 5: "<YYYY-MM-DD> HIG-013: <the user's answer to its blocked question>"; the implementation orchestrator adds "(applied)">
+- <added in Step 5: "<YYYY-MM-DD> HIG-013: <the user's answer to its blocked question>">
 ```
 
-Don't edit `HIG_REVIEW.md` yourself. The implementation orchestrator applies `approval.md` to it first, so the plan and the approval can't drift apart.
+Don't edit `HIG_REVIEW.md` yourself. The implementation orchestrator applies `approval.md` to it first, and marks each `Changes:` and `Answers:` line that it has applied with `(applied)`, so the plan and the approval can't drift apart.
 
 ## Step 4: Run the implementation orchestrator
 
-**Git preflight first** (you own this because it can need the user). Its result is the `PREFLIGHT` value you pass on:
+**Git preflight first** (you own this because it can need the user). Its result is the `PREFLIGHT` value you pass on. Leave out the paths on the plan's `Check files:` line (`grep '^Check files:' .hig-review/HIG_REVIEW.md`): the checks of an earlier run wrote them, and they are not changes.
 
-| `git status --porcelain` and the branch | `PREFLIGHT` |
+| `git status --porcelain --untracked-files=all` and the branch | `PREFLIGHT` |
 |---|---|
 | not a git repo | none: stop. The implementation needs a branch and a commit for each task. Tell the user, and let them create the repo and its first commit. |
 | clean | `clean` |
@@ -148,15 +148,17 @@ Then spawn one `general-purpose` agent:
 > You can't ask the user anything: when a task needs a decision, mark it `blocked: <question>` and continue.
 > Return only the final report described in the brief.
 
-Tell the user in one line that implementation is running. Then wait.
+Tell the user in one line that implementation is running, and that it stops if they edit files in this checkout while it runs. Then wait.
 
-If it returns `stopped: <reason>` instead of a report (changes in the tree that it can't account for), show the user and ask. Don't clean up for it. When the user says those files are theirs, run Step 4 again with them as `user's own changes, don't touch: <paths>`.
+If it returns `stopped: <reason>` instead of a report, show the user and ask. Don't clean up, stash or commit for it.
+- `changes I can't account for: <paths>`: when the user says the files are theirs, run Step 4 again with them as `user's own changes, don't touch: <paths>`. When they aren't, the user decides what happens to them.
+- `can't switch to <branch>: …`: the user's changes are in a file that the branch changed too. Run Step 4 again when the user has committed or moved them.
 
 ## Step 5: Hand back
 
 Relay the orchestrator's final report (also in `.hig-review/report.md`) as it is. It's short already, and it states what was verified and what wasn't: don't claim more than it does. `HIG_REVIEW.md` holds the detail.
 
-If tasks are blocked on questions, ask them now. Once the user answers, add each answer to `Answers:` in `approval.md`, remove `report.md` (the next report covers the whole plan again), and run Step 4. The orchestrator picks up only the open tasks.
+If tasks are blocked on questions, ask them now. Once the user answers, add each answer to `Answers:` in `approval.md` (not one that is there already: a session can stop right here), remove `report.md` (the next report covers the whole plan again), and run Step 4. The orchestrator picks up only the open tasks.
 
 ## Files in this skill
 

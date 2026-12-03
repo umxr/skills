@@ -25,7 +25,7 @@ Write `.hig-review/inventory.md`:
 - **Stack:** framework (SwiftUI / UIKit / React Native / Expo / Flutter), navigation library, styling system, min iOS version and SDK, supported devices and orientations.
 - **Brand summary:** 3–5 bullets drawn from the tokens/theme files and any brand guidelines (colours incl. dark variants, type scale and fonts, spacing, radii, iconography, illustration, motion, haptics, voice). This is what everyone must preserve.
 - **Navigation map:** tabs, stacks, modals, deep links, and how each screen is reached and dismissed.
-- **Screen table:** one row per screen, sheet, alert and state (loading, empty, error, offline and permission-denied **only where that state can occur**). Columns: `path | kind | flow | structure | interaction | visual | accessibility | platform`, where `kind` is `screen`, `sheet`, `alert` or `state`. Each group column starts as `pending`.
+- **Screen table:** one row per screen, sheet, alert and state (loading, empty, error, offline and permission-denied **only where that state can occur**). Columns: `name | path | kind | flow | structure | interaction | visual | accessibility | platform`, where `kind` is `screen`, `sheet`, `alert` or `state`. One file often holds several states or alerts, so `name` is unique (`Cart`, `Cart: empty`, `Cart: remove alert`), and the findings, the Coverage sections and `shots/index.md` name a row by it. Each group column starts as `pending`.
 - **Interaction inventory:** every tappable or gesture-driven element, form, list action, refresh, keyboard flow, haptic and animation, with file references.
 - **Shared components and tokens:** buttons, inputs, headers, cards, list rows, tab bar, sheets, with file paths. Most fixes will land here. With a scope, list the ones that an in-scope screen uses, each with the out-of-scope screens that use it too: a fix there changes those screens as well, and the owner must see that.
 
@@ -87,7 +87,7 @@ Read `<SKILL_DIR>/references/task-format.md`, then all `findings/*.md`.
 Write the proposal to `.hig-review/proposal.md`, then return the same text as your final message. The main conversation shows it to the user as-is, so write it for a person and keep it scannable:
 
 1. **Headline:** the scope; total tasks by severity; files and components touched; anything that will visibly change the look, including screens outside the scope that a shared fix changes; and whether the app was run or the review is static. Then every limit of this review, each with its count, or leave the line out when there is none: cells `skipped`, screens `not captured`, source pages `not fetched`, and tasks with `Source: not fetched` or `Source: none: engineering practice`.
-2. **Planned changes,** grouped by component/token (one line each: task ID, what changes, screens affected). Fix and Adapt items are listed together, and Adapt items say which brand token or component they use.
+2. **Planned changes,** grouped by component/token (one line each: task ID, what changes, screens affected). A task that later tasks build on (a new token or component) names them, so the owner sees what a drop takes with it. Fix and Adapt items are listed together, and Adapt items say which brand token or component they use.
 3. **Decisions needed:** each Discuss item with its options and your recommendation.
 4. **Kept on purpose:** brand choices you're leaving alone, one line each.
 5. **Out of scope / uncertain:** items you won't touch without device checks or more info, scope words that matched no screen, plus any question you'd have asked the user.

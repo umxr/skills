@@ -35,9 +35,9 @@ The "after" run uses the same device. If it no longer exists, use the nearest on
 
 `mkdir -p .hig-review/shots/before` (or `after`).
 
-The simulator keeps its settings from its last use. So first read the three settings of the table below (each command with no value prints the current one) and note them. Then set `appearance light`, `content_size large` and `increase_contrast disabled`: this is the `default` variant, the same on each run. After the last screenshot, set the values you noted back.
+The simulator keeps its settings from its last use. So first read the three settings of the table below (each command with no value prints the current one) and write them to `.hig-review/shots/simulator.txt`. If that file exists, keep it: a capture stopped before it set the values back. Then set `appearance light`, `content_size large` and `increase_contrast disabled`: this is the `default` variant, the same on each run. After the last screenshot, set the values of that file back and remove it.
 
-Then, for each screen in the screen table:
+Then, for each row of the screen table (`<screen>` is its `name`; in a file name, lower case with `-` for spaces and colons):
 
 1. **Reach it** with `xcrun simctl openurl <UDID> <deeplink>` or a Maestro flow. `simctl` can't tap, so a screen that neither reaches has no screenshot: write `not captured: <screen> (no deep link or flow)` in `index.md`. Only open screens. Never submit a form, a payment or a destructive action to get a screenshot.
 2. **Default variant:** `xcrun simctl io <UDID> screenshot .hig-review/shots/before/<screen>-default.png`.

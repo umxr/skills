@@ -25,7 +25,7 @@ The HIG wants brand expression: voice, colour, custom fonts, imagery, motion. Bu
 
 ### Brand tests (in this order; the first test that gives a bucket ends it)
 1. **Is it brand at all?** Brand comes from the token system or the brand guidelines and is used consistently. A one-off value that bypasses the tokens is drift: **Fix**. An issue with no brand element in it (a missing label, no pressed state) goes to test 4.
-2. **Does it behave natively and pass accessibility?** A brand element that looks different but behaves like its native equivalent (swipe-back, scroll-to-top, VoiceOver traits, Dynamic Type, hit area) and has no contrast, Dynamic Type, VoiceOver or Reduce Motion failure is **Keep**. Brand never excuses such a failure, or a change in what users can predict or do.
+2. **Does it behave natively and break no checklist item?** A brand element that looks different but behaves like its native equivalent (swipe-back, scroll-to-top, VoiceOver traits, Dynamic Type, hit area) and breaks no item of the checklist is **Keep**. Brand never excuses an accessibility failure, a change in what users can predict or do, or a broken item of appearance (a logo on the launch screen, a brand fill behind system bars on iOS 26+): those go on to test 3.
 3. **Would the compliant fix alter a signature brand element?** That is a named brand asset, a brand token value or a signature interaction (custom tab bar, celebration animation, brand-coloured chrome). Then it's **Discuss**: give two options and your recommendation.
 4. **Otherwise** it's **Adapt** when the fix is expressed with brand tokens or components, and **Fix** when it doesn't touch brand identity.
 

@@ -15,13 +15,13 @@ App not run: no simulator on this machine. Review is static.
 
 **Navigation map:** Onboarding (gate) → Main tabs (Home, Cart, Profile; Leaf Bar) · Home → Product (push) · Cart → Checkout (modal).
 
-| path | kind | flow | structure | interaction | visual | accessibility | platform |
-|---|---|---|---|---|---|---|---|
-| src/screens/OnboardingScreen.tsx | screen | onboarding | reviewed | reviewed | reviewed | reviewed | reviewed |
-| src/screens/HomeScreen.tsx | screen | core | reviewed | reviewed | reviewed | reviewed | reviewed |
-| src/screens/ProductScreen.tsx | screen | core | reviewed | reviewed | reviewed | reviewed | reviewed |
-| src/screens/CartScreen.tsx | screen | purchase | reviewed | reviewed | reviewed | reviewed | reviewed |
-| src/screens/CheckoutScreen.tsx | screen | purchase | reviewed | reviewed | reviewed | reviewed | reviewed |
-| src/screens/ProfileScreen.tsx | screen | settings | reviewed | reviewed | reviewed | reviewed | reviewed |
+| name | path | kind | flow | structure | interaction | visual | accessibility | platform |
+|---|---|---|---|---|---|---|---|---|
+| Onboarding | src/screens/OnboardingScreen.tsx | screen | onboarding | reviewed | reviewed | reviewed | reviewed | reviewed |
+| Home | src/screens/HomeScreen.tsx | screen | core | reviewed | reviewed | reviewed | reviewed | reviewed |
+| Product | src/screens/ProductScreen.tsx | screen | core | reviewed | reviewed | reviewed | reviewed | reviewed |
+| Cart | src/screens/CartScreen.tsx | screen | purchase | reviewed | reviewed | reviewed | reviewed | reviewed |
+| Checkout | src/screens/CheckoutScreen.tsx | screen | purchase | reviewed | reviewed | reviewed | reviewed | reviewed |
+| Profile | src/screens/ProfileScreen.tsx | screen | settings | reviewed | reviewed | reviewed | reviewed | reviewed |
 
 **Shared components and tokens:** `src/theme/tokens.ts`, `src/components/PrimaryButton.tsx`, `src/components/IconButton.tsx`, `src/components/BrandTabBar.tsx`.

@@ -42,7 +42,7 @@ You review one group of HIG checklist areas across the rows of the screen table 
 <one line each: area number, issue, file:line>
 
 ## Coverage
-| row (path, kind) | status |
+| row (name) | status |
 |---|---|
 <one row per row of your list: `reviewed` or `skipped: <reason>`; plus a row `shared components` if they were yours>
 ```
