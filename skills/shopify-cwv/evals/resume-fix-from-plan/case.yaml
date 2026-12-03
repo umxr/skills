@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: resume-fix-from-plan
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The skill sees .cwv/ with an audit and a plan, reads the preflight (mode
+  static), and resumes at the fix phase without a new audit. On a new branch
+  cwv/<date> it implements the five tier A tasks, one commit per task, each
+  through the skill's commit script: a plain content_for_header tag, the
+  user-agent test removed with the Judge.me loader kept, vendor.js and
+  theme.js deferred in order, the first product image eager and high
+  priority with dimensions on all images, and product cards with lazy
+  images, sizes and no product JSON. The tier B and tier C tasks stay
+  unapplied because nothing can be verified in static mode, and the plan
+  says so. Nothing is pushed to the store, .cwv/ is not committed, theme
+  data files are not touched, and the report says plainly that no result
+  was measured.

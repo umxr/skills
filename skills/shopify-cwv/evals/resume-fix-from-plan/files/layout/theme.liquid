@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="{{ request.locale.iso_code }}">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>{{ page_title }}</title>
+    <link rel="canonical" href="{{ canonical_url }}">
+
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=block" rel="stylesheet">
+
+    <script src="{{ 'vendor.js' | asset_url }}"></script>
+    <script>
+      // Speed Rocket: only load heavy scripts for real visitors
+      var isSpeedTest = /Lighthouse|PageSpeed|GTmetrix|Chrome-Lighthouse/i.test(navigator.userAgent);
+      window.__skipHeavy = isSpeedTest;
+    </script>
+
+    {% capture header_content %}{{ content_for_header }}{% endcapture %}
+    {{ header_content | replace: 'defer="defer"', 'defer="defer" data-rocket' }}
+
+    {{ 'base.css' | asset_url | stylesheet_tag }}
+    {{ 'theme.css' | asset_url | stylesheet_tag }}
+
+    <script type="text/javascript" async src="https://static.klaviyo.com/onsite/js/klaviyo.js?company_id=AbC123"></script>
+  </head>
+  <body class="template-{{ template.name }}">
+    {% sections 'header-group' %}
+    <main id="MainContent">{{ content_for_layout }}</main>
+    {% section 'footer' %}
+    {{ 'theme.js' | asset_url | script_tag }}
+    <script>
+      if (!window.__skipHeavy) {
+        var s = document.createElement('script');
+        s.src = 'https://cdn.judge.me/widget_preloader.js';
+        document.body.appendChild(s);
+      }
+    </script>
+  </body>
+</html>

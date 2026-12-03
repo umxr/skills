@@ -1,0 +1,7 @@
+{
+  "sections": {
+    "hero": { "type": "hero", "settings": { "heading": "Loose-leaf tea, picked this season" } },
+    "featured": { "type": "featured-collection", "settings": { "title": "Best sellers", "collection": "best-sellers" } }
+  },
+  "order": ["hero", "featured"]
+}

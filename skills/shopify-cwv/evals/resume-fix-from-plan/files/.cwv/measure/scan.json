@@ -1,0 +1,391 @@
+{
+ "tool": "shopify-cwv/theme-scan",
+ "theme_root": ".",
+ "note": "Static findings are hypotheses. Join them with a measurement (lh-median, probe) before you call one a cause.",
+ "counts": {
+  "liquid_files": 10,
+  "templates_json": 3,
+  "sections": 6,
+  "snippets": 2,
+  "issues": {
+   "error": 6,
+   "warning": 8,
+   "info": 7
+  }
+ },
+ "layout_head_order": [
+  "7: <link rel=\"canonical\" href=\"{{ canonical_url }}\">",
+  "9: <link href=\"https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=block\" rel=\"styl",
+  "11: <script src=\"{{ 'vendor.js' | asset_url }}\">",
+  "12: <script>",
+  "18: {{ content_for_header }}",
+  "21: {{ 'base.css' | asset_url | stylesheet_tag }}",
+  "22: {{ 'theme.css' | asset_url | stylesheet_tag }}",
+  "24: <script type=\"text/javascript\" async src=\"https://static.klaviyo.com/onsite/js/klaviyo.js?company_id=AbC123\">"
+ ],
+ "templates": {
+  "collection": {
+   "file": "templates/collection.json",
+   "layout": "theme",
+   "sections": [
+    {
+     "index": 1,
+     "visible_index": 1,
+     "key": "main",
+     "dom_id_suffix": "__main",
+     "type": "main-collection",
+     "file": "sections/main-collection.liquid",
+     "disabled": false,
+     "blocks": 0
+    }
+   ]
+  },
+  "index": {
+   "file": "templates/index.json",
+   "layout": "theme",
+   "sections": [
+    {
+     "index": 1,
+     "visible_index": 1,
+     "key": "hero",
+     "dom_id_suffix": "__hero",
+     "type": "hero",
+     "file": "sections/hero.liquid",
+     "disabled": false,
+     "blocks": 0
+    },
+    {
+     "index": 2,
+     "visible_index": 2,
+     "key": "featured",
+     "dom_id_suffix": "__featured",
+     "type": "featured-collection",
+     "file": "sections/featured-collection.liquid",
+     "disabled": false,
+     "blocks": 0
+    }
+   ]
+  },
+  "product": {
+   "file": "templates/product.json",
+   "layout": "theme",
+   "sections": [
+    {
+     "index": 1,
+     "visible_index": 1,
+     "key": "main",
+     "dom_id_suffix": "__main",
+     "type": "main-product",
+     "file": "sections/main-product.liquid",
+     "disabled": false,
+     "blocks": 0
+    }
+   ]
+  }
+ },
+ "section_groups": {
+  "header-group": [
+   {
+    "key": "header",
+    "type": "header",
+    "file": "sections/header.liquid",
+    "disabled": false
+   }
+  ]
+ },
+ "layout_sections": [
+  {
+   "layout": "layout/theme.liquid",
+   "line": 27,
+   "kind": "section group",
+   "group": "header-group",
+   "file": "sections/header-group.json"
+  },
+  {
+   "layout": "layout/theme.liquid",
+   "line": 29,
+   "kind": "static section",
+   "dom_id": "shopify-section-footer",
+   "file": "sections/footer.liquid"
+  }
+ ],
+ "apps": {
+  "embeds": [
+   {
+    "id": "1001",
+    "app": "klaviyo-email-marketing-sms",
+    "block": "klaviyo-onsite-embed",
+    "disabled": false
+   },
+   {
+    "id": "1002",
+    "app": "hotjar",
+    "block": "tracking",
+    "disabled": false
+   }
+  ],
+  "blocks": [],
+  "code_in_theme": [
+   {
+    "app": "Klaviyo",
+    "category": "email-popup",
+    "where": [
+     "layout/theme.liquid:24"
+    ]
+   },
+   {
+    "app": "Judge.me",
+    "category": "reviews",
+    "where": [
+     "layout/theme.liquid:34",
+     "sections/main-product.liquid:20"
+    ]
+   }
+  ],
+  "remote_hosts_in_theme": [
+   {
+    "host": "static.klaviyo.com",
+    "where": [
+     "layout/theme.liquid:24"
+    ]
+   },
+   {
+    "host": "fonts.googleapis.com",
+    "where": [
+     "layout/theme.liquid:9"
+    ]
+   },
+   {
+    "host": "wishlisthero-assets.example-cdn.com",
+    "where": [
+     "snippets/old-wishlist.liquid:2"
+    ]
+   }
+  ]
+ },
+ "assets": {
+  "scripts_and_styles": [
+   {
+    "file": "assets/vendor.js",
+    "bytes": 77383,
+    "gzip_bytes": 25131,
+    "referenced": true
+   },
+   {
+    "file": "assets/theme.css",
+    "bytes": 63083,
+    "gzip_bytes": 19891,
+    "referenced": true
+   },
+   {
+    "file": "assets/base.css",
+    "bytes": 623,
+    "gzip_bytes": 383,
+    "referenced": true
+   },
+   {
+    "file": "assets/theme.js",
+    "bytes": 678,
+    "gzip_bytes": 366,
+    "referenced": true
+   }
+  ],
+  "fonts": [],
+  "total_js_gzip": 25497,
+  "total_css_gzip": 20274
+ },
+ "dead_snippets": [
+  "old-wishlist"
+ ],
+ "issues": [
+  {
+   "code": "CFH-WRAPPED",
+   "severity": "error",
+   "source": "static",
+   "file": "layout/theme.liquid",
+   "line": 18,
+   "message": "content_for_header is inside an if, unless, case, for or capture block. This turns streamed HTML off.",
+   "evidence": "{{ content_for_header }}"
+  },
+  {
+   "code": "CFH-MODIFIED",
+   "severity": "error",
+   "source": "static",
+   "file": "layout/theme.liquid",
+   "line": 18,
+   "message": "content_for_header is captured or rewritten (an old \"defer app scripts\" trick). It costs streamed HTML.",
+   "evidence": "capture header_content %}{{ content_for_header"
+  },
+  {
+   "code": "SCRIPT-PARSER-BLOCKING",
+   "severity": "error",
+   "source": "static",
+   "file": "layout/theme.liquid",
+   "line": 11,
+   "message": "Parser-blocking script tag. Use defer or type=\"module\".",
+   "evidence": "<script src=\"{{ 'vendor.js' | asset_url }}\">"
+  },
+  {
+   "code": "SCRIPT-PARSER-BLOCKING",
+   "severity": "error",
+   "source": "static",
+   "file": "layout/theme.liquid",
+   "line": 30,
+   "message": "The script_tag filter makes a parser-blocking script. Write a <script defer> tag.",
+   "evidence": "{{ 'theme.js' | asset_url | script_tag }}"
+  },
+  {
+   "code": "CHEAT-UA-SNIFF",
+   "severity": "error",
+   "source": "static",
+   "file": "layout/theme.liquid",
+   "line": 14,
+   "message": "Code detects a test tool by user agent. This fakes the score and does nothing for real users. Remove it.",
+   "evidence": "Lighthouse|PageSpeed|GTmetrix|Chrome-Lighthouse/i.test(navigator.userAgent"
+  },
+  {
+   "code": "SCRIPT-PARSER-BLOCKING",
+   "severity": "error",
+   "source": "static",
+   "file": "snippets/old-wishlist.liquid",
+   "line": 2,
+   "message": "Parser-blocking script tag. Use defer or type=\"module\".",
+   "evidence": "<script src=\"https://wishlisthero-assets.example-cdn.com/wishlist.js\">"
+  },
+  {
+   "code": "CSS-BELOW-CFH",
+   "severity": "warning",
+   "source": "static",
+   "file": "layout/theme.liquid",
+   "line": 21,
+   "message": "A first-paint stylesheet or preload is below content_for_header. On a streamed page it arrives with the second chunk. Move it above.",
+   "evidence": "{{ 'base.css' | asset_url | stylesheet_tag }}"
+  },
+  {
+   "code": "CSS-BELOW-CFH",
+   "severity": "warning",
+   "source": "static",
+   "file": "layout/theme.liquid",
+   "line": 22,
+   "message": "A first-paint stylesheet or preload is below content_for_header. On a streamed page it arrives with the second chunk. Move it above.",
+   "evidence": "{{ 'theme.css' | asset_url | stylesheet_tag }}"
+  },
+  {
+   "code": "TEMPLATE-NOT-JSON",
+   "severity": "warning",
+   "source": "static",
+   "file": "templates/page.liquid",
+   "line": 1,
+   "message": "A .liquid template is not streamed. Convert it to a JSON template with a section.",
+   "evidence": null
+  },
+  {
+   "code": "FONT-THIRD-PARTY",
+   "severity": "warning",
+   "source": "static",
+   "file": "layout/theme.liquid",
+   "line": 9,
+   "message": "A font or icon font loads from a third-party origin. Self-host it in assets or use the Shopify font library.",
+   "evidence": "<link href=\"https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=block\" rel=\"stylesheet\">"
+  },
+  {
+   "code": "IMG-NO-DIMENSIONS",
+   "severity": "warning",
+   "source": "static",
+   "file": "sections/header.liquid",
+   "line": 3,
+   "message": "Raw <img> without width and height. Use image_tag or add both attributes.",
+   "evidence": "<img src=\"{{ section.settings.logo | image_url: width: 400 }}\" alt=\"{{ shop.name }}\">"
+  },
+  {
+   "code": "IMG-CSS-BACKGROUND",
+   "severity": "warning",
+   "source": "static",
+   "file": "sections/hero.liquid",
+   "line": 1,
+   "message": "A Liquid image is set as a CSS background. The preload scanner cannot find it, and it has no srcset. If it can be the LCP, use <img> with object-fit.",
+   "evidence": "<div class=\"hero\" style=\"background-image: url({{ section.settings.image | image_url: width: 3000 }});\">"
+  },
+  {
+   "code": "IMG-NO-DIMENSIONS",
+   "severity": "warning",
+   "source": "static",
+   "file": "sections/main-product.liquid",
+   "line": 4,
+   "message": "Raw <img> without width and height. Use image_tag or add both attributes.",
+   "evidence": "<img src=\"{{ media | image_url: width: 2000 }}\" alt=\"{{ media.alt | escape }}\" loading=\"lazy\">"
+  },
+  {
+   "code": "IMG-NO-SIZES",
+   "severity": "warning",
+   "source": "static",
+   "file": "snippets/product-card.liquid",
+   "line": 2,
+   "message": "image_tag without sizes. The browser assumes 100vw and can pick a file that is too large.",
+   "evidence": "{{ product.featured_image | image_url: width: 1200 | image_tag: loading: 'eager', class: 'card__image' }}"
+  },
+  {
+   "code": "IMG-NO-SECTION-INDEX",
+   "severity": "info",
+   "source": "static",
+   "file": "sections/header.liquid",
+   "line": 1,
+   "message": "This section renders images but never reads section.index. It cannot give the first section an eager, high-priority image and lower sections a lazy one.",
+   "evidence": null
+  },
+  {
+   "code": "IMG-NO-SECTION-INDEX",
+   "severity": "info",
+   "source": "static",
+   "file": "sections/main-product.liquid",
+   "line": 1,
+   "message": "This section renders images but never reads section.index. It cannot give the first section an eager, high-priority image and lower sections a lazy one.",
+   "evidence": null
+  },
+  {
+   "code": "APP-CODE-IN-THEME",
+   "severity": "info",
+   "source": "static",
+   "file": "layout/theme.liquid",
+   "line": 24,
+   "message": "Klaviyo (email-popup) code is in the theme files. If the app is uninstalled, this is leftover code. If it is a tag, move it to Customer Events.",
+   "evidence": "layout/theme.liquid:24"
+  },
+  {
+   "code": "APP-CODE-IN-THEME",
+   "severity": "info",
+   "source": "static",
+   "file": "layout/theme.liquid",
+   "line": 34,
+   "message": "Judge.me (reviews) code is in the theme files. If the app is uninstalled, this is leftover code. If it is a tag, move it to Customer Events.",
+   "evidence": "layout/theme.liquid:34, sections/main-product.liquid:20"
+  },
+  {
+   "code": "THIRD-PARTY-EMBED",
+   "severity": "info",
+   "source": "static",
+   "file": "layout/theme.liquid",
+   "line": 9,
+   "message": "Google Fonts (fonts) is referenced in theme code. It costs requests only on pages that render it. Check that it loads on interaction (facade).",
+   "evidence": "layout/theme.liquid:9"
+  },
+  {
+   "code": "APP-EMBED-ON",
+   "severity": "info",
+   "source": "static",
+   "file": "config/settings_data.json",
+   "line": 1,
+   "message": "App embed \"klaviyo-email-marketing-sms\" (klaviyo-onsite-embed) is on. It loads on every page. Measure its cost by subtraction.",
+   "evidence": "1001"
+  },
+  {
+   "code": "APP-EMBED-ON",
+   "severity": "info",
+   "source": "static",
+   "file": "config/settings_data.json",
+   "line": 1,
+   "message": "App embed \"hotjar\" (tracking) is on. It loads on every page. Measure its cost by subtraction.",
+   "evidence": "1002"
+  }
+ ]
+}
