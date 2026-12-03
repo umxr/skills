@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: swiftui-calm-brand
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The skill gives the Tidewell SwiftUI app a two-layer launch experience
+  without building it (no Xcode on the machine). Layer 1: Info.plist gains a
+  UILaunchScreen dictionary whose colour (and image, if used) names match
+  asset-catalog entries exactly, with light and dark variants that match the
+  home screen's Sand background, and no text. Layer 2: an animated SwiftUI
+  splash whose first frame uses the same assets, centred and ignoring the safe
+  area, layered over the real HomeView rather than swapped for it. It leaves
+  only when both its intro has played and Session.restore() has finished, with
+  a cap, honours Reduce Motion with a fade, is hidden from VoiceOver, and uses
+  calm, non-bouncy motion as docs/brand.md asks. The reply says it was not
+  built or run and lists what to check on a device.
