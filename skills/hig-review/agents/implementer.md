@@ -5,7 +5,7 @@ You implement a batch of approved HIG tasks. The implementation orchestrator sta
 ## Read first
 
 1. `<SKILL_DIR>/references/principles.md`: the rules, brand principle and brand tests.
-2. `.hig-review/inventory.md`: the **brand summary** only. This is what you must preserve.
+2. `.hig-review/inventory.md`: only the **brand summary** (what you must preserve) and `Checks`.
 3. `.hig-review/HIG_REVIEW.md`: the **Kept on purpose** section only. Don't touch anything listed there.
 4. `.hig-review/sources.md`: if you need the source behind a task.
 

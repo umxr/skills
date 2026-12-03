@@ -15,10 +15,11 @@ Don't use web or Playwright previews as a stand-in for iOS behaviour.
 A build writes to the folder it runs in: `npx expo run:ios` runs prebuild and creates `ios/` when that folder is missing, `pod install` rewrites lockfiles, and `xcodebuild` leaves build output. Before approval that would break the gate, and after it the files would sit in the tree next to the task commits. So both runs build from a copy outside the repo:
 
 ```sh
-rsync -a --delete --exclude .git --exclude .hig-review "<PROJECT_DIR>/" "${TMPDIR:-/tmp}/hig-build/"
+COPY="${TMPDIR:-/tmp}/hig-build-$(basename "<PROJECT_DIR>")"
+rsync -a --delete --exclude .git --exclude .hig-review "<PROJECT_DIR>/" "$COPY/"
 ```
 
-Build and install from the copy with the project's own command for its stack, for example `npx expo run:ios --device <UDID>`, or `xcodebuild` followed by `xcrun simctl install <UDID> <path to .app>`. Never run an install, a prebuild or a build in `PROJECT_DIR`. When the screenshots are done, stop any dev server you started.
+Build and install from the copy with the project's own command for its stack, for example `npx expo run:ios --device <UDID>`, or `xcodebuild` followed by `xcrun simctl install <UDID> <path to .app>`. Never run an install, a prebuild or a build in `PROJECT_DIR`. When the screenshots are done, stop any dev server you started and remove the copy: it holds the project's `.env` files.
 
 ## Device
 
@@ -32,11 +33,15 @@ The "after" run uses the same device. If it no longer exists, use the nearest on
 
 ## Capture
 
-`mkdir -p .hig-review/shots/before` (or `after`). Then, for each screen in the screen table:
+`mkdir -p .hig-review/shots/before` (or `after`).
+
+The simulator keeps its settings from its last use. So first read the three settings of the table below (each command with no value prints the current one) and note them. Then set `appearance light`, `content_size large` and `increase_contrast disabled`: this is the `default` variant, the same on each run. After the last screenshot, set the values you noted back.
+
+Then, for each screen in the screen table:
 
 1. **Reach it** with `xcrun simctl openurl <UDID> <deeplink>` or a Maestro flow. `simctl` can't tap, so a screen that neither reaches has no screenshot: write `not captured: <screen> (no deep link or flow)` in `index.md`. Only open screens. Never submit a form, a payment or a destructive action to get a screenshot.
 2. **Default variant:** `xcrun simctl io <UDID> screenshot .hig-review/shots/before/<screen>-default.png`.
-3. **Extra variants for key screens,** one setting at a time. Each setting stays on until you set it back, so read the current value first (the command with no value prints it) and restore it before the next variant:
+3. **Extra variants for key screens,** one setting at a time. Each setting stays on until you set it back, so set it back to its `default` value before the next variant:
 
    | Variant | Command |
    |---|---|

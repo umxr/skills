@@ -1,5 +1,7 @@
 # HIG review checklist
 
+Read your own areas (specialists) and the stack lookups for the app's stack. The review orchestrator reads it all in Phase 1, to know which rules need a source.
+
 Skip areas that don't apply, and say so in one line.
 
 **1. Navigation & structure**

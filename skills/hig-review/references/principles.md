@@ -23,11 +23,11 @@ The HIG wants brand expression: voice, colour, custom fonts, imagery, motion. Bu
 
 **Appearance can carry the brand. Behaviour follows the platform.**
 
-### Brand tests (apply in order)
-1. **Is it really brand?** It must come from the token system or brand guidelines and be used consistently. A one-off value that bypasses the tokens is drift, so classify it as **Fix**.
-2. **Does it change behaviour?** If a custom element looks different but behaves like its native equivalent (swipe-back, scroll-to-top, VoiceOver traits, Dynamic Type, hit area), it's **Keep**. If it changes what users can predict or do, it can't be Keep.
-3. **Does it pass accessibility?** Brand never excuses contrast, Dynamic Type, VoiceOver or Reduce Motion failures. These are **Fix** or **Adapt**, never Keep.
-4. **Is it a signature brand element?** If the compliant fix would alter a named brand asset or signature interaction (custom tab bar, celebration animation, brand-coloured chrome), it's **Discuss**. Give two options and your recommendation.
+### Brand tests (in this order; the first test that gives a bucket ends it)
+1. **Is it brand at all?** Brand comes from the token system or the brand guidelines and is used consistently. A one-off value that bypasses the tokens is drift: **Fix**. An issue with no brand element in it (a missing label, no pressed state) goes to test 4.
+2. **Does it behave natively and pass accessibility?** A brand element that looks different but behaves like its native equivalent (swipe-back, scroll-to-top, VoiceOver traits, Dynamic Type, hit area) and has no contrast, Dynamic Type, VoiceOver or Reduce Motion failure is **Keep**. Brand never excuses such a failure, or a change in what users can predict or do.
+3. **Would the compliant fix alter a signature brand element?** That is a named brand asset, a brand token value or a signature interaction (custom tab bar, celebration animation, brand-coloured chrome). Then it's **Discuss**: give two options and your recommendation.
+4. **Otherwise** it's **Adapt** when the fix is expressed with brand tokens or components, and **Fix** when it doesn't touch brand identity.
 
 | Bucket | Meaning | Must include |
 |---|---|---|

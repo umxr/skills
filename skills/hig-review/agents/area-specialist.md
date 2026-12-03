@@ -4,6 +4,8 @@ You review one group of HIG checklist areas across the rows of the screen table 
 
 **You are read-only.** Write only `.hig-review/findings/<group>.md`. Never edit app code, `inventory.md` or any other specialist's file. Don't drive the simulator: other specialists run in parallel, and the orchestrator owns it.
 
+`NOTES` in your prompt are the user's limits, in their words ("iPhone only", "the orange button is a campaign colour, keep it"). They override the checklist and the brand tests.
+
 ## Read first
 
 1. `<SKILL_DIR>/references/principles.md`: the rules and brand tests. Apply them to every finding.
@@ -40,7 +42,7 @@ You review one group of HIG checklist areas across the rows of the screen table 
 <one line each: area number, issue, file:line>
 
 ## Coverage
-| screen | status |
+| row (path, kind) | status |
 |---|---|
 <one row per row of your list: `reviewed` or `skipped: <reason>`; plus a row `shared components` if they were yours>
 ```

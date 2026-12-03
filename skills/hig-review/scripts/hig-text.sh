@@ -14,7 +14,8 @@ data="https://developer.apple.com/tutorials/data/design/human-interface-guidelin
 site="https://developer.apple.com/design/human-interface-guidelines"
 
 # Headings and paragraphs in document order. A link inside a paragraph is a
-# reference node with no text of its own, so its title comes from .references.
+# reference node with no text of its own: the words the page shows are its
+# overridingTitle, or else the title of its target in .references.
 text_filter='
   .references as $r
   | .primaryContentSections // [] | ..
@@ -22,7 +23,7 @@ text_filter='
   | if .type == "heading" then "# " + (.text // "")
     elif .type == "paragraph" then
       [ .inlineContent[]?
-        | if .type == "reference" then ($r[.identifier].title // "")
+        | if .type == "reference" then (.overridingTitle // $r[.identifier].title // "")
           elif .type == "codeVoice" then (.code // "")
           else ([.. | objects | select(.type == "text") | .text] | join(""))
           end ] | join("")
@@ -53,9 +54,10 @@ case "${1:-}" in
           {"type":"strong","inlineContent":[{"type":"text","text":"Use a text field."}]},
           {"type":"text","text":" For more text, use "},
           {"type":"reference","identifier":"doc://x/text-views"},
-          {"type":"text","text":" or "},{"type":"codeVoice","code":"TextEditor"},{"type":"text","text":"."}]}]}]}'
+          {"type":"text","text":" or "},{"type":"codeVoice","code":"TextEditor"},{"type":"text","text":", not a "},
+          {"type":"reference","identifier":"doc://x/text-views","overridingTitle":"text view"},{"type":"text","text":"."}]}]}]}'
     want='# Best practices
-Use a text field. For more text, use Text views or TextEditor.'
+Use a text field. For more text, use Text views or TextEditor, not a text view.'
     got="$(printf '%s' "$sample" | jq -r "$text_filter")"
     want_slugs='text-views'
     got_slugs="$(printf '%s' "$sample" | jq -r "$slug_filter")"
@@ -77,6 +79,7 @@ Use a text field. For more text, use Text views or TextEditor.'
         done
       fi
     done
+    [ -n "$all" ] || exit 1
     printf '%s\n' $all | sort -u | grep -vx -e foundations -e patterns -e components -e inputs -e technologies
     exit "$status"
     ;;

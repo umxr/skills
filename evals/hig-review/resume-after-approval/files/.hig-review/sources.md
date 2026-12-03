@@ -2,7 +2,7 @@
 
 (Fixture for an eval: abbreviated from an earlier run.)
 
-- Buttons: https://developer.apple.com/design/human-interface-guidelines/buttons ; hit region guidance (44×44 pt).
+- Buttons: https://developer.apple.com/design/human-interface-guidelines/buttons ; "As a general rule, a button needs a hit region of at least 44x44 pt"
 - Accessibility: https://developer.apple.com/design/human-interface-guidelines/accessibility ; label every control that has no visible text.
-- Gestures / navigation: https://developer.apple.com/design/human-interface-guidelines/gestures ; standard swipe-back from the leading edge.
-- Branding: https://developer.apple.com/design/human-interface-guidelines/branding ; use accent colour judiciously.
+- Gestures / navigation: https://developer.apple.com/design/human-interface-guidelines/gestures ; "Use shortcut gestures to supplement standard gestures, not replace them."
+- Branding: https://developer.apple.com/design/human-interface-guidelines/branding ; "Apply your app’s accent color judiciously."

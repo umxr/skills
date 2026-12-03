@@ -13,14 +13,14 @@ The main conversation started you with `SKILL_DIR`, `PROJECT_DIR`, `SCOPE` and `
 Keep all state on disk, so a large app doesn't overflow your context and an interrupted run can resume. If `.hig-review/` already has files, continue from them:
 - `inventory.md` exists → skip Phase 0.
 - `sources.md` exists → skip Phase 1.
-- `shots/before/` has screenshots → don't retake them. They're the baselines.
+- `shots/before/` has screenshots → don't retake them. They're the baselines. Capture only the screens that `shots/index.md` doesn't have yet.
 - `findings/<group>.md` exists with a complete Coverage section → don't re-run that specialist.
 
 ## Phase 0: Discover
 
 Write `.hig-review/inventory.md`:
-- **App root:** the folder of the iOS app, when it isn't the repo root (a monorepo). If the repo holds no iOS app, stop: return that as your whole reply and write no proposal.
-- **Scope:** `whole app`, or each scope word with the screens it maps to (`checkout → Cart, Checkout, PaymentSheet`). With a scope, the screen table holds only those screens with their sheets, alerts and states. A scope word that matches nothing goes in the proposal's last section; if no word matches anything, stop and return that as your whole reply.
+- **App root:** the folder of the iOS app, when it isn't the repo root (a monorepo). If the repo holds no iOS app, stop before you write this file: return that as your whole reply.
+- **Scope:** `whole app`, or each scope word with the screens it maps to (`checkout → Cart, Checkout, PaymentSheet`). With a scope, the screen table holds only those screens with their sheets, alerts and states. A scope word that matches nothing goes in the proposal's last section; if no word matches anything, stop in the same way.
 - **Checks:** the project's own typecheck, lint and test commands, from its scripts or docs, or `none found` for each. The implementation runs exactly these.
 - **Stack:** framework (SwiftUI / UIKit / React Native / Expo / Flutter), navigation library, styling system, min iOS version and SDK, supported devices and orientations.
 - **Brand summary:** 3–5 bullets drawn from the tokens/theme files and any brand guidelines (colours incl. dark variants, type scale and fonts, spacing, radii, iconography, illustration, motion, haptics, voice). This is what everyone must preserve.
@@ -56,7 +56,7 @@ Each specialist owns a group of checklist areas and reviews **every screen in sc
 **Spawn all specialists in one message** so they run in parallel. Use `general-purpose` agents (they need to write their findings file). Give each this prompt, filled in:
 
 > You are the `<group>` HIG area specialist. Read `<SKILL_DIR>/agents/area-specialist.md` and follow it exactly.
-> SKILL_DIR: `<SKILL_DIR>` · PROJECT_DIR: `<PROJECT_DIR>`
+> SKILL_DIR: `<SKILL_DIR>` · PROJECT_DIR: `<PROJECT_DIR>` · NOTES: `<NOTES>`
 > Your group: `<group>`. Your checklist areas: `<numbers and names>`.
 > Your rows: `<"all rows of the screen table in .hig-review/inventory.md" or an explicit list for a split group>`.
 > Shared components and tokens: `<"yours to review" or "reviewed by <group>-a; skip">`.
@@ -77,7 +77,7 @@ Each specialist owns a group of checklist areas and reviews **every screen in sc
 
 Read `<SKILL_DIR>/references/task-format.md`, then all `findings/*.md`.
 
-1. **Merge across groups.** Two specialists may report the same root cause through different lenses (e.g. `visual` flags a fixed-height label for clipping and `accessibility` flags it for Dynamic Type). If the component or token and the root cause match, merge them into one finding. Keep the stronger evidence and the higher severity, and cite both sources. Then take each "Seen outside my areas" line: if the group that owns that area has no finding for it, open the `file:line` and add the finding yourself.
+1. **Merge across groups.** Two specialists may report the same root cause through different lenses (e.g. `visual` flags a fixed-height label for clipping and `accessibility` flags it for Dynamic Type). If the component or token and the root cause match, merge them into one finding. Keep the stronger evidence and the higher severity, and cite both sources. Then take each "Seen outside my areas" line: if the group that owns that area has no finding for it, open the `file:line` and add the finding yourself, with its source as in Phase 3.
 2. **Lift to the shared level.** Merge issues seen on 3+ screens into a single component- or token-level finding that lists the affected screens.
 3. **Re-check the brand tests** on merged findings. A merge can change the bucket. For example, a fix that now touches a signature component becomes Discuss.
 4. **Write `.hig-review/HIG_REVIEW.md`** in the format from `task-format.md`. Give final IDs `HIG-001…` in dependency order (tokens → components → screens) and fill `Depends on`. Each bucket has its place there: Fix, Adapt and Discuss rows become tasks, each Discuss task also gets its entry under Decisions, the specialists' "Kept on purpose" lines go to that section, and their Uncertain lines go to "Uncertain / needs device check". The Polish cap of 10 counts across the whole plan. With a scope, a task on a shared component lists the out-of-scope screens it changes in its `Screens` line, marked `(outside scope)`. Set plan status to `proposed`.

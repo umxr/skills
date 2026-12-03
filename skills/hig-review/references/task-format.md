@@ -1,5 +1,7 @@
 # Findings and task format
 
+Read this before you write a finding (specialists), build or change the plan (both orchestrators), or need the meaning of a status.
+
 ## Finding schema
 
 `ID | Sev | Conf | Bucket | Component/Token | Affected screens | Issue | Evidence (file:line + quote or screenshot) | Source (URL + quote) | Fix (brand-expressed) | Effort S/M/L`
@@ -40,7 +42,7 @@ Written for agents to execute from. Terse and structured, no prose for humans.
    Depends on: HIG-003
    Owner: — | Status: todo
    ```
-   `Status` is one of `todo`, `in-progress`, `done`, `blocked: <question or reason>`, `dropped: user`. `Owner` holds the files the task may edit, from the moment it is `in-progress`.
+   `Status` is one of `todo`, `in-progress @ <the commit the round started from>`, `done`, `blocked: <question or reason>`, `dropped: user` (the user dropped it) or `dropped: kept` (the chosen Discuss option keeps the element). `Owner` holds the files the task may edit, from the moment it is `in-progress`.
 3. **Decisions:** one entry per Discuss task, by ID: the options, the recommendation and (after approval) the chosen option. The task's Change line holds the recommended option until the user picks another.
 4. **Kept on purpose:** brand choices left alone, each with its file and its brand source. Agents must not touch these, and the implementation checks the final diff against the files named here.
 5. **Uncertain / needs device check:** logged, not actioned.

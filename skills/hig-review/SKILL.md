@@ -14,7 +14,7 @@ Bring this app's **UI and every interaction** in line with Apple's Human Interfa
 A full review reads hundreds of files, fetches many HIG pages and takes many screenshots. If all of that ran in the main conversation, its context would fill up long before the work was done. So the work runs in agents, and the main conversation only coordinates:
 
 ```
-Main conversation (you)        status checks, approval gate, final hand-back
+Main conversation (you)        status checks, approval gate (Phase 5), final hand-back
 ├─ Review orchestrator         Phases 0–4 → writes the plan, returns the proposal
 │   └─ Area specialists ×5     one per HIG area group, read-only, report to the orchestrator
 └─ Implementation orchestrator Phases 6–7 → implements, verifies, returns the report
@@ -29,7 +29,7 @@ Subagents can't ask the user anything (Claude Code removes `AskUserQuestion` fro
 - check git before and after the review, and before implementation starts;
 - relay the final report.
 
-Don't read app code, fetch HIG pages, take screenshots or edit app files yourself. The orchestrators do that, and they keep their working state on disk in `.hig-review/`. If you do their work, you lose the benefit of the split.
+Don't read app code, fetch HIG pages, take screenshots or edit app files yourself. The orchestrators do that, and they keep their working state on disk in `.hig-review/`. If you do their work, you lose the benefit of the split. The one exception: with no Agent tool you can't start an orchestrator, so follow its brief yourself, write the same files, and say `orchestrators ran inline` with the proposal and with the report.
 
 **Until the user approves the plan,** nothing writes to the project outside `.hig-review/`, and no agent modifies app code (see `references/principles.md`, rule 7). Step 2 checks this with git instead of trusting it.
 
@@ -72,14 +72,14 @@ Started: <YYYY-MM-DD>
 
 Write it (`mkdir -p .hig-review`) before Step 2 on a new run, and on a resume that finds none. On a resume, read it: use its scope and notes, and add any new note to its `Notes:` line. If the user now names a different scope, the state on disk answers another question: ask whether to continue the earlier review or start a new one.
 
-**To start a new review** (a changed scope, or after `report.md`): move everything in `.hig-review/` except `archive/` into `.hig-review/archive/<YYYY-MM-DD-HHMM>/`, then go to Step 2. Never delete it. It is the user's record of the earlier run.
+**To start a new review** (a changed scope, or after `report.md`): move everything in `.hig-review/` except `archive/` into `.hig-review/archive/<YYYY-MM-DD-HHMM>/`, write the new `run.md`, then go to Step 2. Never delete it. It is the user's record of the earlier run.
 
 ## Step 2: Run the review orchestrator
 
 Record the tree before the review. An existing `tree-before.txt` is from a review that stopped, so it stays:
 
 ```sh
-[ -f .hig-review/tree-before.txt ] || { git status --porcelain; git diff HEAD | shasum; } > .hig-review/tree-before.txt
+[ -f .hig-review/tree-before.txt ] || { git status --porcelain --untracked-files=all; git diff HEAD 2>/dev/null | git hash-object --stdin; } > .hig-review/tree-before.txt
 ```
 
 Spawn one `general-purpose` agent with this prompt (fill in the values):
@@ -94,18 +94,25 @@ Tell the user in one line that the review is running and what will come back. Th
 
 When the result arrives:
 - Check that `.hig-review/proposal.md` and `.hig-review/HIG_REVIEW.md` exist. If the orchestrator failed or stopped early, tell the user what it reported and offer to run it again. It resumes from its files.
-- Run `{ git status --porcelain; git diff HEAD | shasum; } | diff .hig-review/tree-before.txt -`. Any output means the project changed during the review. Show the user the paths before the proposal. If the user didn't make the change, the review did: say so as a failure of the gate, and don't tidy it up yourself.
+- Compare the tree. The first command shows added, deleted and staged paths. The second lists each file written since the record, also in untracked and ignored folders (`ios/`, `node_modules/`), which `git status` can't show:
 
-With no git repo, skip both commands and tell the user in Step 3 that this check could not run.
+  ```sh
+  { git status --porcelain --untracked-files=all; git diff HEAD 2>/dev/null | git hash-object --stdin; } | diff .hig-review/tree-before.txt -
+  find . -type f -newer .hig-review/tree-before.txt -not -path './.git/*' -not -path './.hig-review/*' | head -50
+  ```
+
+  Any output means the project changed during the review. Show the user the paths before the proposal. If the user didn't make the change, the review did: say so as a failure of the gate, and don't tidy it up yourself.
+
+With no git repo, skip these commands and tell the user in Step 3 that this check could not run.
 
 ## Step 3: Propose (approval gate)
 
 Present the proposal to the user as the orchestrator returned it (or from `proposal.md` on resume). It's already written for a person: headline, planned changes, decisions needed, kept on purpose, out of scope / uncertain. Don't paste `HIG_REVIEW.md`.
 
-Then ask (use AskUserQuestion if available): **approve all**, or say what to change. If the user's message in this run already approves the proposal on disk in clear words ("approve all, go ahead"), that is the approval: don't ask again.
+Then ask (use AskUserQuestion if available): **approve all**, or say what to change. If the user's message in this run already approves the proposal on disk in clear words ("approve all, go ahead"), that is the approval: don't ask again. Words from before a proposal existed ("review it and fix everything, don't ask") are not an approval: the owner approves a plan they can see.
 
 - **Approve all:** Discuss items take the recommended option.
-- **Changes requested** (drop, add, re-scope, pick a different Discuss option, keep something as brand): this approves the rest. Confirm the delta back in one or two lines. If the changes are ambiguous or conflict with each other, or the user wants to see the changed plan first, ask and stay in Step 3.
+- **Changes requested** (drop, add or re-scope a task, pick a different Discuss option, keep something as brand): this approves the rest. Confirm the delta back in one or two lines. If the changes are ambiguous or conflict with each other, or the user wants to see the changed plan first, ask and stay in Step 3. A request to review more screens is a new review (Step 1), not a change to this plan: ask which comes first.
 - **A question, a "no" or a "wait":** answer it and stay in Step 3. The gate stays closed.
 
 When the user has approved (all, or with changes that are clear), write `.hig-review/approval.md`:
@@ -117,7 +124,7 @@ User's words: <verbatim reply>
 Changes:
 - <one line per change, e.g. "drop HIG-014", "HIG-021 → option B", "keep custom tab bar as brand", "add: larger tap area on the Settings rows">
 Answers:
-- <added in Step 5: "<YYYY-MM-DD> HIG-013: <the user's answer to its blocked question>">
+- <added in Step 5: "<YYYY-MM-DD> HIG-013: <the user's answer to its blocked question>"; the implementation orchestrator adds "(applied)">
 ```
 
 Don't edit `HIG_REVIEW.md` yourself. The implementation orchestrator applies `approval.md` to it first, so the plan and the approval can't drift apart.
@@ -130,7 +137,7 @@ Don't edit `HIG_REVIEW.md` yourself. The implementation orchestrator applies `ap
 |---|---|
 | not a git repo | none: stop. The implementation needs a branch and a commit for each task. Tell the user, and let them create the repo and its first commit. |
 | clean | `clean` |
-| changes, and `git branch --show-current` is a `hig-fixes/…` branch | `resume, dirty: <paths>` (an earlier implementation stopped in the middle of a wave; the orchestrator matches the paths to its open tasks) |
+| changes, and `git branch --show-current` is a `hig-fixes/…` branch | none yet: an earlier implementation stopped in the middle of a wave, or the user edited files on the branch. Show the paths and ask which. Left by the stopped run: `resume, dirty: <paths>` (the orchestrator matches them to its open tasks, and may rewrite or restore them). The user's: `user's own changes, don't touch: <paths>`. Some of each: pass both values. |
 | changes, on any other branch | none yet: stop and ask the user how to proceed. Don't stash or commit them yourself. If the user says to go on and leave those files alone: `user's own changes, don't touch: <paths>` |
 
 Then spawn one `general-purpose` agent:
@@ -143,7 +150,7 @@ Then spawn one `general-purpose` agent:
 
 Tell the user in one line that implementation is running. Then wait.
 
-If it returns `stopped: <reason>` instead of a report (changes in the tree that it can't account for), show the user and ask. Don't clean up for it.
+If it returns `stopped: <reason>` instead of a report (changes in the tree that it can't account for), show the user and ask. Don't clean up for it. When the user says those files are theirs, run Step 4 again with them as `user's own changes, don't touch: <paths>`.
 
 ## Step 5: Hand back
 
