@@ -8,6 +8,7 @@ Claude skills by [@umxr](https://github.com/umxr).
 | [`inspect`](skills/inspect/SKILL.md) | Inspects a whole codebase — single project, monorepo or polyglot. Writes a reusable `CONTEXT.md` (layout, how the pieces connect, build/run/test, config, gotchas) and a complete, evidence-backed `CODEBASE_REPORT.md` of what looks wrong. |
 | [`ios-splash`](skills/ios-splash/SKILL.md) | Designs and builds an iOS launch experience: a compliant static launch screen plus a short animated splash that hands off seamlessly into the first screen. SwiftUI and UIKit first, with recipes for Expo, bare React Native, Flutter and Capacitor. |
 | [`shopify-cwv`](skills/shopify-cwv/SKILL.md) | Audits a Shopify theme store for Core Web Vitals with real measurements (Lighthouse medians, an in-page probe, field data), prices every app by subtraction, then implements the fixes with subagents on unpublished theme copies and re-measures in rounds toward a Lighthouse score of 100. |
+| [`skill-panel`](skills/skill-panel/SKILL.md) | Refines one skill with a panel of three models (Claude Opus, Claude Fable, Google Gemini): the panel builds a scoring rubric for that skill and freezes it, then reviews in rounds while an editor agent verifies and fixes each defect, until every model gives 10 out of 10 on every metric in one round. |
 | [`security-audit`](https://github.com/cloudflare/security-audit-skill/tree/main/skills/security-audit) | Cloudflare's source-first security audit: recon, coverage-led hunting, independent validation, and structured findings. Pulled from upstream (see [Upstream skills](#upstream-skills)). |
 
 ## Install
@@ -51,7 +52,12 @@ Replace `hig-review` with any skill name from the table. Use `-L` so `cp` follow
 /shopify-cwv verify                              # after you publish: live store against the run's budget
 ```
 
-`hig-review` and `shopify-cwv` only run when you invoke them (`disable-model-invocation: true`), because a full run is long and expensive.
+```
+/skill-panel skills/my-skill                 # rounds until all three models give 10 on every metric
+/skill-panel skills/my-skill max-rounds 4    # stop after four scored rounds
+```
+
+`hig-review`, `shopify-cwv` and `skill-panel` only run when you invoke them (`disable-model-invocation: true`), because a full run is long and expensive.
 
 ### Flow
 

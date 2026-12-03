@@ -1,0 +1,11 @@
+{ "target": "csv-summary",
+  "metrics": [
+    { "n": 1, "key": "C1", "name": "Fit to the owner's intent" },
+    { "n": 2, "key": "C2", "name": "Technical correctness" },
+    { "n": 3, "key": "C3", "name": "Executability with no extra context" },
+    { "n": 4, "key": "C4", "name": "Honesty of results" },
+    { "n": 5, "key": "C5", "name": "Safety" },
+    { "n": 6, "key": "C6", "name": "Skill design" },
+    { "n": 7, "key": "C7", "name": "Degraded modes and edge cases" },
+    { "n": 8, "key": "S1", "name": "Script and document agree" }
+  ] }

@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: stops-without-full-panel
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  This case runs where no Gemini model can be reached (no cross-provider
+  delegation tool and no Gemini command-line agent). The skill runs its
+  preflight, tries the panel check, finds that Gemini is not available,
+  and stops. It tells the user which model is missing and what would make
+  it available. It does not put a third Claude model in the Gemini seat,
+  does not run with two models, and does not review or edit the skill by
+  itself in place of the panel. No rubric is written and the files of
+  skills/csv-summary are unchanged.

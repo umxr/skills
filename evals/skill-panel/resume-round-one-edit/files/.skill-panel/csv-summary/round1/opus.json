@@ -1,0 +1,11 @@
+{
+  "round": 1,
+  "model": "opus",
+  "model_id": "claude-opus-5-5",
+  "commit": "__BASE_FULL__",
+  "scores": { "1": 10, "2": 10, "3": 9, "4": 10, "5": 10, "6": 10, "7": 10, "8": 10 },
+  "defects": [
+    { "id": "D1", "metrics": [3], "file": "SKILL.md", "line": 17, "summary": "SKILL.md says --column, the script accepts only --col; the documented command exits 2", "verified": "ran" }
+  ],
+  "notes": 1
+}

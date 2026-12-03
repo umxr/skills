@@ -1,0 +1,3 @@
+{ "opus":   { "route": "Agent model=opus",  "model_id": "claude-opus-5-5" },
+  "fable":  { "route": "Agent model=fable", "model_id": "claude-fable-5-2" },
+  "gemini": { "route": "delegate_task providerInstanceId=antigravity model=gemini-4-neon role=review mode=async", "model_id": "gemini-4-neon" } }
