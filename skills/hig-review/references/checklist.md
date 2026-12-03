@@ -40,7 +40,7 @@ Skip areas that don't apply, and say so in one line.
 
 **6. Colour & materials**
 - Brand colours are semantic tokens with light, dark and Increase Contrast variants.
-- Contrast meets WCAG AA in both modes: 4.5:1 for text up to 17pt, 3:1 for 18pt+ or bold, 3:1 for essential non-text UI (WCAG 1.4.11).
+- Text contrast meets the HIG *Accessibility* minimums in both modes: 4.5:1 for text up to 17pt, 3:1 for 18pt+ or bold. (WCAG AA is stricter for small bold text: 3:1 only from 14pt bold.) Essential non-text UI has 3:1 (WCAG 1.4.11).
 - Colour is never the only signal.
 - Accent colour is used judiciously.
 - On iOS 26+: no opaque or brand-filled backgrounds behind system bars (use the scroll edge effect), and no glass in the content layer. Reduce Transparency is respected.
@@ -94,3 +94,4 @@ Skip areas that don't apply, and say so in one line.
 **Stack lookups**
 - *React Native/Expo:* `accessibilityLabel/Role/State`, `accessible` grouping, `allowFontScaling` / `maxFontSizeMultiplier`, `PlatformColor` / `useColorScheme`, `react-native-safe-area-context`, native-stack (not JS stack) for native transitions and swipe-back, `KeyboardAvoidingView` / keyboard controller, `expo-haptics`, `Pressable` `hitSlop`.
 - *SwiftUI/UIKit:* `Font` text styles / `UIFontMetrics`, asset-catalog colour sets with appearances, `.accessibility*` modifiers, `.sensoryFeedback` / `UIFeedbackGenerator`, `accessibilityReduceMotion`, `presentationDetents`, `NavigationStack`, scene state restoration.
+- *Flutter:* `Semantics` widgets, `MediaQuery.textScalerOf` (no fixed text scale), `SafeArea`, `CupertinoPageRoute` for swipe-back, `HapticFeedback`, `MediaQuery.disableAnimationsOf`, `MediaQuery.platformBrightnessOf`.

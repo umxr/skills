@@ -4,11 +4,15 @@
 
 `ID | Sev | Conf | Bucket | Component/Token | Affected screens | Issue | Evidence (file:line + quote or screenshot) | Source (URL + quote) | Fix (brand-expressed) | Effort S/M/L`
 
+**Bucket** is Fix, Adapt or Discuss (`principles.md`). For a Discuss row, the Fix cell holds the options and the one you recommend. A Keep is not a row here: it is a line under "Kept on purpose".
+
+**Source** is a URL and a quote from `sources.md`, or one of the three marked forms of `principles.md` rule 2: `needed: <topic>` (specialists only; none is left in the plan), `not fetched: <slug>`, `none: engineering practice`.
+
 **Severity** (impact × reach):
 - **Blocker:** breaks a core flow, likely App Review rejection, or makes a flow unusable with VoiceOver or at large text sizes.
 - **Major:** users in a core flow will notice or get stuck.
 - **Minor:** noticeable but has a workaround, or sits off the core path.
-- **Polish:** only a designer would notice. **Cap at 10.** Drop anything with no user impact.
+- **Polish:** only a designer would notice. **Cap at 10** in the whole plan. Drop anything with no user impact.
 - Raise severity one level for core flows (onboarding, primary task, purchase).
 
 **Confidence:**
@@ -22,10 +26,10 @@
 
 Written for agents to execute from. Terse and structured, no prose for humans.
 
-1. **Context:** stack, brand summary, brand tests reference, branch name, and plan status (`proposed`, then `approved` along with a summary of my changes).
+1. **Context:** stack, brand summary, brand tests reference, and plan status (`proposed`, then `approved` along with a one-line summary of the user's changes). The implementation orchestrator adds three lines when it starts: `Branch:`, `Base:` and `Baseline:`.
 2. **Tasks,** ordered by dependency (tokens → components → screens), each as:
    ```
-   ### HIG-012 [ ] Sev: Major | Conf: static | Bucket: Adapt | Effort: S
+   ### HIG-012 Sev: Major | Conf: static | Bucket: Adapt | Effort: S
    Component/Token: PrimaryButton
    Screens: Home, Checkout, Settings (+11)
    Issue: no pressed state; hit area 36pt
@@ -36,8 +40,8 @@ Written for agents to execute from. Terse and structured, no prose for humans.
    Depends on: HIG-003
    Owner: — | Status: todo
    ```
-3. **Decisions:** Discuss items, with the options, the recommendation and (after approval) the chosen option.
-4. **Kept on purpose:** brand choices left alone, with their brand source. Agents must not touch these.
+   `Status` is one of `todo`, `in-progress`, `done`, `blocked: <question or reason>`, `dropped: user`. `Owner` holds the files the task may edit, from the moment it is `in-progress`.
+3. **Decisions:** one entry per Discuss task, by ID: the options, the recommendation and (after approval) the chosen option. The task's Change line holds the recommended option until the user picks another.
+4. **Kept on purpose:** brand choices left alone, each with its file and its brand source. Agents must not touch these, and the implementation checks the final diff against the files named here.
 5. **Uncertain / needs device check:** logged, not actioned.
-6. **Flow walkthrough notes:** for each key flow, the script *happy path → slow network → failure → background mid-flow → back out → VoiceOver pass*, referencing task IDs.
-7. **Coverage:** the inventory with final review statuses.
+6. **Coverage:** the inventory with final review statuses.

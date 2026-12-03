@@ -2,12 +2,11 @@
 
 ## Context
 Stack: Expo 54 / RN 0.81 / React Navigation 7. Brand summary: see inventory.md. Brand tests: references/principles.md.
-Branch: hig-fixes/<date> (not created yet).
 Plan status: proposed
 
 ## Tasks
 
-### HIG-001 [ ] Sev: Major | Conf: static | Bucket: Fix | Effort: S
+### HIG-001 Sev: Major | Conf: static | Bucket: Fix | Effort: S
 Component/Token: IconButton
 Screens: Cart
 Issue: icon-only button with 30×30pt hit area and no accessible name
@@ -18,7 +17,7 @@ Acceptance: hit area ≥44pt; VoiceOver reads "Remove Oat latte, button"
 Depends on: —
 Owner: — | Status: todo
 
-### HIG-002 [ ] Sev: Major | Conf: static | Bucket: Fix | Effort: S
+### HIG-002 Sev: Major | Conf: static | Bucket: Fix | Effort: S
 Component/Token: Product screen navigation
 Screens: Product
 Issue: swipe-back disabled and custom "← Back" text replaces the standard back button
@@ -29,7 +28,7 @@ Acceptance: edge swipe pops Product; standard back chevron visible
 Depends on: —
 Owner: — | Status: todo
 
-### HIG-003 [ ] Sev: Minor | Conf: static | Bucket: Fix | Effort: S
+### HIG-003 Sev: Minor | Conf: static | Bucket: Fix | Effort: S
 Component/Token: PrimaryButton usage
 Screens: Product
 Issue: one-off colour #FF6B00 on "Add to cart" bypasses tokens (brand test 1: drift)

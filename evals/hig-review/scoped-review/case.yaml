@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: scoped-review
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The skill reviews only the checkout flow of the Fernleaf app (the Cart and
+  Checkout screens), statically, and stops at the approval gate. It records
+  the scope and the user's "don't build" note on disk, keeps Home, Product,
+  Onboarding and Profile out of the screen table, and plans no task for the
+  issues planted on those screens. It still finds the in-scope issues: the
+  30pt icon-only IconButton with no label in Cart, and the Pay button with no
+  double-submit protection. A fix in the shared PrimaryButton names the
+  screens outside the scope that it also changes. No app code changes.

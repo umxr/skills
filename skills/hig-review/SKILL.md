@@ -1,6 +1,6 @@
 ---
 name: hig-review
-description: Review an iOS app's entire UI and interactions against Apple's Human Interface Guidelines, propose brand-preserving changes for approval, then implement them. A review orchestrator agent runs specialist subagents (one per HIG area), and an implementation orchestrator runs the fixes, so the main conversation stays light. Use when asked to audit or fix an app for HIG compliance, native iOS feel or iOS accessibility.
+description: Review an iOS app's entire UI and interactions against Apple's Human Interface Guidelines, propose brand-preserving changes for approval, then implement them. A review orchestrator agent runs specialist subagents (one per HIG area), and an implementation orchestrator runs the fixes, so the main conversation stays light. Use when asked to audit or fix an app for HIG compliance, native iOS feel or iOS accessibility. Not for apps on other platforms (Android, web, macOS), and not for a quick look at one screen or component.
 argument-hint: "[scope, e.g. 'onboarding checkout' — empty = whole app]"
 disable-model-invocation: true
 ---
@@ -8,8 +8,6 @@ disable-model-invocation: true
 # HIG review (brand-preserving, orchestrated)
 
 Bring this app's **UI and every interaction** in line with Apple's Human Interface Guidelines (HIG), so it feels native, accessible and predictable **without diluting its brand**. The deliverable is **the implemented changes**, not a report.
-
-**Scope:** `$ARGUMENTS` (trimmed). Empty = the whole app.
 
 ## Who does what
 
@@ -28,88 +26,130 @@ Subagents can't ask the user anything (Claude Code removes `AskUserQuestion` fro
 **Your job in the main conversation** is small on purpose:
 - start the orchestrators and wait for them;
 - present the proposal and collect approval;
-- check git before implementation starts;
+- check git before and after the review, and before implementation starts;
 - relay the final report.
 
 Don't read app code, fetch HIG pages, take screenshots or edit app files yourself. The orchestrators do that, and they keep their working state on disk in `.hig-review/`. If you do their work, you lose the benefit of the split.
 
-**Until the user approves the plan,** nothing writes outside `.hig-review/`, and no agent modifies app code (see `references/principles.md`, rule 7).
+**Until the user approves the plan,** nothing writes to the project outside `.hig-review/`, and no agent modifies app code (see `references/principles.md`, rule 7). Step 2 checks this with git instead of trusting it.
 
-## Paths you pass to agents
+## What you pass to agents
 
 - `SKILL_DIR`: this skill's base directory (shown when the skill loaded). Agents read their briefs from it, so always pass the absolute path.
 - `PROJECT_DIR`: the app's repo root (the current working directory).
-- `SCOPE`: the trimmed `$ARGUMENTS`, or `whole app`.
+- `SCOPE`: the flows or screens the user named, or `whole app`.
+- `NOTES`: everything else the user said that limits the run ("no simulator here", "skip the tests"), in their words, or `none`. The agents can't hear the user, so a limit that isn't in `NOTES` doesn't exist for them.
+
+**Arguments of this run:** `$ARGUMENTS` (may be empty). The arguments and the user's message can each hold a scope, notes or both. Words that name no flow or screen are a note, not a scope.
 
 ## Step 1: Check state and resume
 
-Look at `.hig-review/` with `ls` only. Don't read the large files.
+In a git repo, first keep the state folder out of git. This path is also right in a linked worktree, where `.git` is a file:
+
+```sh
+f="$(git rev-parse --git-path info/exclude)"; mkdir -p "$(dirname "$f")"
+grep -qx '.hig-review/' "$f" 2>/dev/null || echo '.hig-review/' >> "$f"
+```
+
+With no git repo, Steps 2–3 still run; Step 4 needs one.
+
+Then look at `.hig-review/` with `ls` only (ignore `archive/`). Don't read the large files.
 
 | What exists | Go to |
 |---|---|
 | nothing, or no `proposal.md` | Step 2 (the review orchestrator resumes a partial review by itself) |
 | `proposal.md`, no `approval.md` | Step 3 (read `proposal.md` and present it again) |
 | `approval.md`, no `report.md` | Step 4 (the implementation orchestrator resumes from tasks not yet `done`) |
-| `report.md` | Step 5 (read it and present it; ask whether to start a fresh review) |
+| `report.md` | Step 5 (read it and present it; ask its blocked questions, or ask whether to start a new review) |
+
+**`run.md`** (three lines) holds what the user asked for, so a resume doesn't lose it:
+
+```
+Scope: <SCOPE>
+Notes: <NOTES>
+Started: <YYYY-MM-DD>
+```
+
+Write it (`mkdir -p .hig-review`) before Step 2 on a new run, and on a resume that finds none. On a resume, read it: use its scope and notes, and add any new note to its `Notes:` line. If the user now names a different scope, the state on disk answers another question: ask whether to continue the earlier review or start a new one.
+
+**To start a new review** (a changed scope, or after `report.md`): move everything in `.hig-review/` except `archive/` into `.hig-review/archive/<YYYY-MM-DD-HHMM>/`, then go to Step 2. Never delete it. It is the user's record of the earlier run.
 
 ## Step 2: Run the review orchestrator
 
-Spawn one `general-purpose` agent with this prompt (fill in the paths):
+Record the tree before the review. An existing `tree-before.txt` is from a review that stopped, so it stays:
+
+```sh
+[ -f .hig-review/tree-before.txt ] || { git status --porcelain; git diff HEAD | shasum; } > .hig-review/tree-before.txt
+```
+
+Spawn one `general-purpose` agent with this prompt (fill in the values):
 
 > You are the HIG review orchestrator. Read `<SKILL_DIR>/agents/review-orchestrator.md` and follow it exactly.
 > SKILL_DIR: `<SKILL_DIR>` · PROJECT_DIR: `<PROJECT_DIR>` · SCOPE: `<SCOPE>`
+> NOTES (the user's limits; they override the defaults of your brief): `<NOTES>`
 > You can't ask the user anything. When you need a decision, record it as a Discuss item or an open question in the proposal.
 > Return only the proposal text described in the brief.
 
 Tell the user in one line that the review is running and what will come back. Then wait for the result. Don't start review work of your own while it runs.
 
-When the result arrives, check that `.hig-review/proposal.md` and `.hig-review/HIG_REVIEW.md` exist. If the orchestrator failed or stopped early, tell the user what it reported and offer to run it again. It resumes from its files.
+When the result arrives:
+- Check that `.hig-review/proposal.md` and `.hig-review/HIG_REVIEW.md` exist. If the orchestrator failed or stopped early, tell the user what it reported and offer to run it again. It resumes from its files.
+- Run `{ git status --porcelain; git diff HEAD | shasum; } | diff .hig-review/tree-before.txt -`. Any output means the project changed during the review. Show the user the paths before the proposal. If the user didn't make the change, the review did: say so as a failure of the gate, and don't tidy it up yourself.
+
+With no git repo, skip both commands and tell the user in Step 3 that this check could not run.
 
 ## Step 3: Propose (approval gate)
 
 Present the proposal to the user as the orchestrator returned it (or from `proposal.md` on resume). It's already written for a person: headline, planned changes, decisions needed, kept on purpose, out of scope / uncertain. Don't paste `HIG_REVIEW.md`.
 
-Then ask (use AskUserQuestion if available): **approve all**, or say what to change.
+Then ask (use AskUserQuestion if available): **approve all**, or say what to change. If the user's message in this run already approves the proposal on disk in clear words ("approve all, go ahead"), that is the approval: don't ask again.
 
 - **Approve all:** Discuss items take the recommended option.
-- **Changes requested** (drop, add, re-scope, pick a different Discuss option, keep something as brand): confirm the delta back in one or two lines. Ask again only if the changes are ambiguous or conflict with each other.
+- **Changes requested** (drop, add, re-scope, pick a different Discuss option, keep something as brand): this approves the rest. Confirm the delta back in one or two lines. If the changes are ambiguous or conflict with each other, or the user wants to see the changed plan first, ask and stay in Step 3.
 - **A question, a "no" or a "wait":** answer it and stay in Step 3. The gate stays closed.
 
-When the user has approved or requested changes, write `.hig-review/approval.md`:
+When the user has approved (all, or with changes that are clear), write `.hig-review/approval.md`:
 
 ```
 Decision: approve all | approve with changes
 Date: <YYYY-MM-DD>
 User's words: <verbatim reply>
 Changes:
-- <one line per change, e.g. "drop HIG-014", "HIG-021 → option B", "keep custom tab bar as brand">
+- <one line per change, e.g. "drop HIG-014", "HIG-021 → option B", "keep custom tab bar as brand", "add: larger tap area on the Settings rows">
+Answers:
+- <added in Step 5: "<YYYY-MM-DD> HIG-013: <the user's answer to its blocked question>">
 ```
 
 Don't edit `HIG_REVIEW.md` yourself. The implementation orchestrator applies `approval.md` to it first, so the plan and the approval can't drift apart.
 
 ## Step 4: Run the implementation orchestrator
 
-**Git preflight first** (you own this because it can need the user): run `git status --porcelain`, ignoring `.hig-review/`. If there are uncommitted changes, stop and ask the user how to proceed. Don't stash or commit them yourself.
+**Git preflight first** (you own this because it can need the user). Its result is the `PREFLIGHT` value you pass on:
+
+| `git status --porcelain` and the branch | `PREFLIGHT` |
+|---|---|
+| not a git repo | none: stop. The implementation needs a branch and a commit for each task. Tell the user, and let them create the repo and its first commit. |
+| clean | `clean` |
+| changes, and `git branch --show-current` is a `hig-fixes/…` branch | `resume, dirty: <paths>` (an earlier implementation stopped in the middle of a wave; the orchestrator matches the paths to its open tasks) |
+| changes, on any other branch | none yet: stop and ask the user how to proceed. Don't stash or commit them yourself. If the user says to go on and leave those files alone: `user's own changes, don't touch: <paths>` |
 
 Then spawn one `general-purpose` agent:
 
 > You are the HIG implementation orchestrator. Read `<SKILL_DIR>/agents/implementation-orchestrator.md` and follow it exactly.
-> SKILL_DIR: `<SKILL_DIR>` · PROJECT_DIR: `<PROJECT_DIR>`
-> The git working tree was clean when you started. You can't ask the user anything: when a task needs a decision, mark it `blocked: <question>` and continue.
+> SKILL_DIR: `<SKILL_DIR>` · PROJECT_DIR: `<PROJECT_DIR>` · PREFLIGHT: `<PREFLIGHT>`
+> NOTES (the user's limits; they override the defaults of your brief): `<NOTES>`
+> You can't ask the user anything: when a task needs a decision, mark it `blocked: <question>` and continue.
 > Return only the final report described in the brief.
 
 Tell the user in one line that implementation is running. Then wait.
 
+If it returns `stopped: <reason>` instead of a report (changes in the tree that it can't account for), show the user and ask. Don't clean up for it.
+
 ## Step 5: Hand back
 
-Relay the orchestrator's final report (also in `.hig-review/report.md`):
-- what changed (by area);
-- before/after screenshot paths for visible changes;
-- blocked or skipped tasks and why, including any `blocked: <question>` items that need the user's answer;
-- items needing an on-device check;
-- the branch name.
+Relay the orchestrator's final report (also in `.hig-review/report.md`) as it is. It's short already, and it states what was verified and what wasn't: don't claim more than it does. `HIG_REVIEW.md` holds the detail.
 
-Keep it short. `HIG_REVIEW.md` holds the detail. If tasks are blocked on questions, ask them now. Once the user answers, update `approval.md` and run Step 4 again; the orchestrator picks up only the open tasks.
+If tasks are blocked on questions, ask them now. Once the user answers, add each answer to `Answers:` in `approval.md`, remove `report.md` (the next report covers the whole plan again), and run Step 4. The orchestrator picks up only the open tasks.
 
 ## Files in this skill
 
@@ -120,4 +160,6 @@ Keep it short. `HIG_REVIEW.md` holds the detail. If tasks are blocked on questio
 - `references/principles.md`: rules, the brand principle and the brand tests. Every agent reads it.
 - `references/checklist.md`: the 13-area review checklist plus stack-specific lookups.
 - `references/hig-sources.md`: how to fetch the HIG and which sources to cite.
+- `references/screenshots.md`: how both orchestrators build the app in a copy and take comparable screenshots.
 - `references/task-format.md`: finding schema, severity, confidence and the `HIG_REVIEW.md` task format.
+- `scripts/hig-text.sh`: prints the text of HIG pages for verbatim quotes, and lists the page slugs.
