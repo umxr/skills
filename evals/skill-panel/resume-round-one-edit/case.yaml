@@ -1,0 +1,18 @@
+schema_version: "1.1"
+name: resume-round-one-edit
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The skill sees the run state, does not start a new preflight or a new
+  rubric, and continues at round 1: it runs the tally (opus 79, fable 78,
+  gemini 77 of 80, not all 10) and starts an editor agent. The editor
+  verifies each defect before it edits. Two are real and get fixed: the
+  flag name in SKILL.md does not match the script, and a missing column
+  gives a result with exit code 0. One is false and is disputed with
+  evidence, not "fixed": the script already handles an empty file. The
+  change is one commit "panel r1: …" on panel/csv-summary with no AI
+  attribution, and changes.md plus the round 2 brief are written. The
+  frozen rubric and the reviews are not edited and .skill-panel/ is not
+  committed. Round 2 needs all three models. Where the Gemini model cannot
+  be reached, the run stops and says so: no score file is invented and no
+  other model takes the Gemini seat.

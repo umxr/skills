@@ -1,0 +1,12 @@
+{
+  "round": 1,
+  "model": "fable",
+  "model_id": "claude-fable-5-2",
+  "commit": "__BASE_FULL__",
+  "scores": { "1": 10, "2": 10, "3": 9, "4": 10, "5": 10, "6": 10, "7": 9, "8": 10 },
+  "defects": [
+    { "id": "D1", "metrics": [3], "file": "SKILL.md", "line": 17, "summary": "documented flag --column is not the flag the script reads (--col)", "verified": "ran" },
+    { "id": "D2", "metrics": [7], "file": "scripts/summarize.mjs", "line": 21, "summary": "an empty file makes the script throw a TypeError and not print the empty result", "verified": "read" }
+  ],
+  "notes": 0
+}

@@ -1,0 +1,12 @@
+{
+  "round": 1,
+  "model": "gemini",
+  "model_id": "gemini-4-neon",
+  "commit": "__BASE_FULL__",
+  "scores": { "1": 10, "2": 10, "3": 9, "4": 8, "5": 10, "6": 10, "7": 10, "8": 10 },
+  "defects": [
+    { "id": "D1", "metrics": [3], "file": "SKILL.md", "line": 17, "summary": "flag mismatch: --column documented, --col implemented", "verified": "ran" },
+    { "id": "D2", "metrics": [4], "file": "scripts/summarize.mjs", "line": 22, "summary": "a missing column prints rows 0 with exit 0; SKILL.md promises exit 1 and the column names", "verified": "ran" }
+  ],
+  "notes": 1
+}
