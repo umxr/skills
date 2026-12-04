@@ -100,7 +100,7 @@ Before replying:
    ```
    It finds the secret values in the repo and flags any file that contains one, or any 8-character piece of one, such as a prefix. Rewrite every flagged line to describe the secret instead (variable name, host, "prefixed like a production key"), and re-run it until it prints `clean`, or until each line it still flags holds no secret, or only a weak password that is a word the report needs (`postgres`): the detectors are heuristics. Keep those lines and name them in Verification. Exit code 2 means the check did not run (a wrong path): correct the path. Copy a `WARNING` line of the check to Verification too.
 
-   `clean` is not proof. The check knows only the secrets its detectors find, it cannot see a piece shorter than 8 characters, and it passes a secret that is a plain word or a name made of words (`harbor-prod-2024`) when the repo has it on another line. The mask rule still applies to every value you read, and to the chat reply. If the script cannot run at all, search the files you wrote for each secret value you read, and say in Verification that the automated check did not run.
+   `clean` is not proof. The check knows only the secrets its detectors find, it cannot see a piece shorter than 8 characters, and it passes a secret that is a plain word (no digit in it) when the repo has it on another line. The mask rule still applies to every value you read, and to the chat reply. If the script cannot run at all, search the files you wrote for each secret value you read, and say in Verification that the automated check did not run.
 3. Check that the repo holds nothing new but your files:
    ```bash
    git -C <root> status --porcelain --untracked-files=all --ignored | diff <scratch>/status-before.txt -

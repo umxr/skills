@@ -13,9 +13,10 @@ A piece counts only when it does not also occur in the repo outside the lines
 that hold a secret, so a project name, hostname or variable name that merely
 occurs inside a value isn't flagged. A copy of a value on another line (a
 README, a test) is the secret again when the value looks generated: a letter
-and a digit in 8 or more characters, and not a name made of words (`eu-west-1`).
+and a digit in 8 or more characters.
 Not treated as secrets: local-dev credentials (localhost and compose service
-hosts), a path, and a .env variable with the name of a setting (`_REGION`).
+hosts), a path, a key id, and a .env variable with the name of a setting
+(`_REGION`).
 
 Prints each hit as `file:line` plus which secret it came from, without the
 value. Exit code 0 if clean, 1 if anything leaks, 2 if the check could not run
@@ -23,11 +24,12 @@ value. Exit code 0 if clean, 1 if anything leaks, 2 if the check could not run
 
 Limits: it knows only the secrets its detectors find (none on a line of more
 than 4000 characters), and it cannot see a piece shorter than 8 characters.
-A secret that is a plain word or a name made of words (not generated, as
-above) passes when the repo has it on another line. A private key that is a
+A secret that is a plain word (not generated, as above) passes when the repo
+has it on another line. A private key that is a
 list of strings, one for each line, is not known. `clean` is a check passed,
 not proof.
 """
+# After each edit of this file, run `python3 selftest.py` (the same folder).
 
 from __future__ import annotations
 
@@ -61,7 +63,7 @@ KEY_LINE = re.compile(r"""[\s"'+,(]*(?:[A-Za-z0-9/=][A-Za-z0-9+/=]*|(?:Proc-Type
 # so far and the end of a string that goes on (`\n" +`), or nothing. Other text only names the header.
 KEY_INLINE = re.compile(r"(?:\\[nr]|[\sA-Za-z0-9+/=])*")
 KEY_OPEN = re.compile(r"""((?:\\[nr]|[A-Za-z0-9+/=])*)["']?\s*[+\\]?\s*""")
-# A value that looks generated, not a plain word such as `postgres` or `password` (or, with `inv.WORDS_RE`, `eu-west-1`).
+# A value that looks generated, not a plain word such as `postgres` or `password`.
 GENERATED = re.compile(r"(?=.*[A-Za-z])(?=.*\d).{8,}", re.S)
 
 
@@ -88,7 +90,7 @@ def secret_values(root: Path, files: list[str]) -> list[tuple[str, int, str, str
                 m = (KEY_INLINE if end else KEY_OPEN).fullmatch(rest)
                 body, in_key = m.group(0) if m else "", bool(m) and not end
             elif in_key or key_file:
-                in_key = in_key and "-----END" not in line and bool(KEY_LINE.fullmatch(line))
+                in_key = in_key and "-----END" not in line and len(line) <= inv.MAX_LINE and bool(KEY_LINE.fullmatch(line))
                 body = line if (in_key or key_file) and not line.startswith("-----") else ""
             else:
                 body = ""
@@ -158,7 +160,7 @@ def main() -> int:
                 if frag in corpus:
                     # A copy of a generated value on a line that no detector saw (a README, a test,
                     # a `${VAR:-default}`) is the secret again, not a text that occurs anyway.
-                    if not GENERATED.fullmatch(value) or (inv.WORDS_RE.fullmatch(value) and not value.isalnum()):
+                    if not GENERATED.fullmatch(value):
                         continue
                     outside = corpus.replace(value, "\n") if outside is None else outside
                     if frag in outside:

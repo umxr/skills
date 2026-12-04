@@ -13,6 +13,7 @@ so). It never runs package managers, builds or network calls: it only reads
 files and, when the root is a git repo, runs read-only git commands. What it
 could not read is listed under "Warnings" at the top of the summary.
 """
+# After each edit of this file, run `python3 selftest.py` (the same folder).
 
 from __future__ import annotations
 
@@ -127,16 +128,16 @@ TEST_PATTERNS = [
 TODO_RE = re.compile(r"\b(TODO|FIXME|HACK|XXX)\b")
 
 # The end of a name that holds a secret: `password`, `DB_PASS`, `jwtSecret`, `GITLAB_TOKEN`, `authToken`,
-# `STRIPE_API_KEY`, `AWS_SECRET_ACCESS_KEY`, `:_auth` (.npmrc). Not a bare `key`, and not `bypass`, `jsonwebtoken`
-# or `existingSecret` (Helm: the name of a Secret).
-_SECRET_NAME = (r"(?:password|passwd|(?<!existing)secret|(?<![A-Za-z])(?:pass|pwd|token)|(?-i:(?<=[a-z])Token)|(?<=:)_auth"
-                r"|(?:secret|api|access|private|signing|encryption|master)[_-]?(?:access[_-]?)?key(?:[_-]?id)?)")
+# `STRIPE_API_KEY`, `AWS_SECRET_ACCESS_KEY`, `api.key`, `:_auth` (.npmrc). Not a bare `key`, not a key id
+# (`SIGNING_KEY_ID`; only `private_key_id`, of a Google credential file), and not `bypass`, `jsonwebtoken` or
+# `existingSecret` (Helm: the name of a Secret).
+_SECRET_NAME = (r"(?:password|passwd|(?<!existing)(?<!existing[_-])secret|(?<![A-Za-z])(?:pass|pwd|token)|(?-i:(?<=[a-z])Token)|(?<=:)_auth"
+                r"|(?:secret|api|access|private|signing|encryption|master)[_.-]?(?:access[_.-]?)?key|(?-i:private_key_id))")
 # A quoted value: not a reference to a variable (`$VAR`, `${VAR}`, `{name}`); `$` and `{` can be inside it.
 _QUOTED = r"['\"](?P<v>(?![${])[^'\"\s]{%d,})['\"]"
-# A name or a path made of words, each with its digits at the end (`eu-west-1`, `web-app-v2`, `keys/jwt.pem`): not a generated value.
+# A name or a path made of words, each with its digits at the end (`svc-harbor-api`, `web-app-v2`, `oauth2/token`): not a generated value.
 _WORD = r"(?-i:[A-Z]?[a-z]+\d{0,4}|[A-Z]+\d{0,4}|\d{1,4})"
 _WORDS = r"[-_./~]*%s(?:[-_./]+%s)*/?" % (_WORD, _WORD)
-WORDS_RE = re.compile(_WORDS)
 # Each pattern matches a secret; the group `v`, where there is one, is the value alone.
 SECRET_PATTERNS = [
     ("AWS access key id", re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b")),
@@ -149,8 +150,8 @@ SECRET_PATTERNS = [
     # A token as the user (`https://<token>@host`, `https://<token>:x-oauth-basic@host`); `git@` and a user name of words are no token.
     ("credentials in URL", re.compile(r"(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://(?P<v>(?!" + _WORDS + r"[:@])[A-Za-z0-9_-]{20,})(?::[^\s@'\"]*)?@[^\s'\"]+", re.I)),
     # A token in the query (`?token=`, `&sig=`, `&X-Amz-Signature=`): a value with a digit, not a variable.
-    ("credentials in URL", re.compile(r"(?i)[?&](?:[\w-]*(?:token|secret|password|signature|api_?key)|sig)="
-                                      r"(?P<v>(?![${<])(?=[^\s&#'\"]*\d)[^\s&#'\"`)\\]{8,})")),
+    ("credentials in URL", re.compile(r"(?i)[?&](?:[\w-]*(?:token|secret|password|signature|(?:api|access)[_-]?key)|sig)="
+                                      r"(?P<v>(?![${<])(?=[^\s&#'\"`)\\]*\d)[^\s&#'\"`)\\]{8,})")),
     ("hard-coded secret assignment", re.compile(
         r"(?i)(?<![\w.-])[\w.-]*" + _SECRET_NAME + r"['\"]?\s*[:=]\s*" + _QUOTED % 6)),
     ("secret used as env-var fallback default", re.compile(
@@ -166,7 +167,9 @@ SECRET_FILE_RE = re.compile(r"(^|/)(\.env(\.[^/]*)?|id_rsa|id_ed25519|.*\.pem|.*
 SECRET_FILE_OK_RE = re.compile(r"\.(example|sample|template|dist|defaults?)$|\.env\.(example|sample|template|test)$", re.I)
 PLACEHOLDER_RE = re.compile(r"(?i)(example|changeme|change_me|placeholder|dummy|xxx+|\*\*\*|your[_-]|<[\w .-]+>|\$\{|localhost:|user:pass|username:password"
                             r"|^[~^>=<]*\d+\.\d+\.\d+"  # a version, `"generate-password": "^1.7.0"`
-                            r"|^(?:~|\.\.?)?/" + _WORDS + r"$)")  # a path, `JWT_PRIVATE_KEY=./keys/jwt.pem`
+                            # A path: `./keys/jwt.pem`, `~/.ssh/id_ed25519`, `/oauth2/token`, `/etc/gcp/acme-384912.json`
+                            # (folders in lower case). A base64 value can start with `/`: it is no path.
+                            r"|^(?:~|\.\.?)/[\w./@+-]+$|^/" + _WORDS + r"$|^(?-i:/(?:[a-z.][a-z0-9_.-]*/)+[\w.-]+)$)")
 MAX_LINE = 4000  # a longer line (minified code, a data file) is not searched for secrets
 
 MAX_TEXT_BYTES = 2_000_000
@@ -1102,7 +1105,7 @@ def analyse(root: Path, max_files: int) -> dict:
         churn_raw = run_git(root, "log", "--since=12.months", "--format=", "--name-only",
                             "--relative", *scope, timeout=120) or ""
         churn = Counter(l for l in churn_raw.splitlines() if l and l in fileset).most_common(10)
-        branch = (run_git(root, "rev-parse", "--abbrev-ref", "HEAD") or "").strip()
+        branch = (run_git(root, "symbolic-ref", "--short", "HEAD") or run_git(root, "rev-parse", "--abbrev-ref", "HEAD") or "").strip()
         status = run_git(root, "status", "--porcelain", "--", ".") or ""
         is_sub = Path(top).resolve() != root.resolve()
         git = {"branch": branch, "commits": int(count) if count.isdigit() else None,
