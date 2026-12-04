@@ -13,8 +13,9 @@ A piece counts only when it does not also occur in the repo outside the lines
 that hold a secret, so a project name, hostname or variable name that merely
 occurs inside a value isn't flagged. A copy of a value on another line (a
 README, a test) is the secret again when the value looks generated: a letter
-and a digit in 8 or more characters. Local-dev credentials (localhost and
-compose service hosts) are not treated as secrets.
+and a digit in 8 or more characters, and not a name made of words (`eu-west-1`).
+Not treated as secrets: local-dev credentials (localhost and compose service
+hosts), a path, and a .env variable with the name of a setting (`_REGION`).
 
 Prints each hit as `file:line` plus which secret it came from, without the
 value. Exit code 0 if clean, 1 if anything leaks, 2 if the check could not run
@@ -22,12 +23,15 @@ value. Exit code 0 if clean, 1 if anything leaks, 2 if the check could not run
 
 Limits: it knows only the secrets its detectors find (none on a line of more
 than 4000 characters), and it cannot see a piece shorter than 8 characters.
-A secret that is a plain word (no digit, or under 8 characters) passes when
-the repo has that word on another line. `clean` is a check passed, not proof.
+A secret that is a plain word or a name made of words (not generated, as
+above) passes when the repo has it on another line. A private key that is a
+list of strings, one for each line, is not known. `clean` is a check passed,
+not proof.
 """
 
 from __future__ import annotations
 
+import posixpath
 import re
 import sys
 from pathlib import Path
@@ -47,17 +51,17 @@ ENV_SECRET_NAME = re.compile(
     r"(?i)(?:^|_)(SECRET|PASSWORD|PASSWD|PASS|PWD|TOKEN|KEY|APIKEY|CREDENTIALS?|PRIVATE|SALT|DSN)(?:_|$)")
 ENV_SETTING_NAME = re.compile(
     r"(?i)_(FILE|PATH|DIR|NAME|HEADER|ISSUER|AUDIENCE|ALGO|ALGORITHM|PREFIX|TTL|EXPIRY|EXPIRES(_IN)?|LENGTH|ROUNDS"
-    r"|TYPE|HOST|NETWORK|SUBNET)$")
+    r"|TYPE|HOST|NETWORK|SUBNET|ENDPOINT|URL|URI|REGION|(?<!SECRET_)ID|PROJECT|BUCKET|ALIAS|ARN|VERSION)$")
 KEY_FILE = re.compile(r"(^|/)(id_rsa|id_ed25519|[^/]*\.pem|[^/]*\.key)$")
 KEY_BEGIN = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----")
 KEY_PIECE = re.compile(r"[A-Za-z0-9+/=]{16,}")
 # A line of a key body: one base64 run (with the quotes and `\n` of a string in code), or a PEM header.
-KEY_LINE = re.compile(r"""[\s"'+,(]*(?:[A-Za-z0-9+/=]+|(?:Proc-Type|DEK-Info|Version|Comment): .*)?(?:\\n)?[\s"'+,)\\]*""")
+KEY_LINE = re.compile(r"""[\s"'+,(]*(?:[A-Za-z0-9/=][A-Za-z0-9+/=]*|(?:Proc-Type|DEK-Info|Version|Comment): .*)?(?:\\n)?[\s"'+,)\\]*""")
 # The rest of a BEGIN line. With the END on the line: the body, in base64 runs. With no END: the body
 # so far and the end of a string that goes on (`\n" +`), or nothing. Other text only names the header.
 KEY_INLINE = re.compile(r"(?:\\[nr]|[\sA-Za-z0-9+/=])*")
 KEY_OPEN = re.compile(r"""((?:\\[nr]|[A-Za-z0-9+/=])*)["']?\s*[+\\]?\s*""")
-# A value that looks generated, not a plain word such as `postgres` or `password`.
+# A value that looks generated, not a plain word such as `postgres` or `password` (or, with `inv.WORDS_RE`, `eu-west-1`).
 GENERATED = re.compile(r"(?=.*[A-Za-z])(?=.*\d).{8,}", re.S)
 
 
@@ -96,13 +100,15 @@ def secret_values(root: Path, files: list[str]) -> list[tuple[str, int, str, str
             if secret_file:
                 m = ENV_LINE.match(line)
                 value = (m.group(3) or m.group(4) or "") if m else ""
-                # Not a secret: a setting by its name, a URL, the path of a file of the repo.
+                # Not a secret: a setting by its name, a URL.
                 if m and ENV_SECRET_NAME.search(m.group(1)) and not ENV_SETTING_NAME.search(m.group(1)) \
-                        and "://" not in value and value.lstrip("./") not in fileset:
+                        and "://" not in value:
                     found.append((m.group(1), value))
             for label, value in found:
+                # Not a secret: a placeholder, a path, a file of the repo (from the root or from the folder of `f`).
                 # A run of a key body can hold `xxx` by chance: it is no placeholder.
-                if len(value) >= 6 and (label == "private key body" or not inv.PLACEHOLDER_RE.search(value)):
+                if len(value) >= 6 and (label == "private key body" or not (inv.PLACEHOLDER_RE.search(value) or fileset & {
+                        value.lstrip("./"), posixpath.normpath(posixpath.join(posixpath.dirname(f), value))})):
                     out.setdefault((f, i, value), label)
     return [(f, i, label, value) for (f, i, value), label in sorted(out.items())]
 
@@ -152,7 +158,7 @@ def main() -> int:
                 if frag in corpus:
                     # A copy of a generated value on a line that no detector saw (a README, a test,
                     # a `${VAR:-default}`) is the secret again, not a text that occurs anyway.
-                    if not GENERATED.fullmatch(value):
+                    if not GENERATED.fullmatch(value) or (inv.WORDS_RE.fullmatch(value) and not value.isalnum()):
                         continue
                     outside = corpus.replace(value, "\n") if outside is None else outside
                     if frag in outside:

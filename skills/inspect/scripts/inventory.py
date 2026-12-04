@@ -127,11 +127,16 @@ TEST_PATTERNS = [
 TODO_RE = re.compile(r"\b(TODO|FIXME|HACK|XXX)\b")
 
 # The end of a name that holds a secret: `password`, `DB_PASS`, `jwtSecret`, `GITLAB_TOKEN`, `authToken`,
-# `STRIPE_API_KEY`, `AWS_SECRET_ACCESS_KEY`, `:_auth` (.npmrc). Not a bare `key`, and not `bypass` or `jsonwebtoken`.
-_SECRET_NAME = (r"(?:password|passwd|secret|(?<![A-Za-z])(?:pass|pwd|token)|(?-i:(?<=[a-z])Token)|(?<=:)_auth"
+# `STRIPE_API_KEY`, `AWS_SECRET_ACCESS_KEY`, `:_auth` (.npmrc). Not a bare `key`, and not `bypass`, `jsonwebtoken`
+# or `existingSecret` (Helm: the name of a Secret).
+_SECRET_NAME = (r"(?:password|passwd|(?<!existing)secret|(?<![A-Za-z])(?:pass|pwd|token)|(?-i:(?<=[a-z])Token)|(?<=:)_auth"
                 r"|(?:secret|api|access|private|signing|encryption|master)[_-]?(?:access[_-]?)?key(?:[_-]?id)?)")
 # A quoted value: not a reference to a variable (`$VAR`, `${VAR}`, `{name}`); `$` and `{` can be inside it.
 _QUOTED = r"['\"](?P<v>(?![${])[^'\"\s]{%d,})['\"]"
+# A name or a path made of words, each with its digits at the end (`eu-west-1`, `web-app-v2`, `keys/jwt.pem`): not a generated value.
+_WORD = r"(?-i:[A-Z]?[a-z]+\d{0,4}|[A-Z]+\d{0,4}|\d{1,4})"
+_WORDS = r"[-_./~]*%s(?:[-_./]+%s)*/?" % (_WORD, _WORD)
+WORDS_RE = re.compile(_WORDS)
 # Each pattern matches a secret; the group `v`, where there is one, is the value alone.
 SECRET_PATTERNS = [
     ("AWS access key id", re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b")),
@@ -140,9 +145,12 @@ SECRET_PATTERNS = [
     ("Slack token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b")),
     ("Stripe/OpenAI-style secret key", re.compile(r"\bsk_(live|test)_[A-Za-z0-9]{10,}|\bsk-[A-Za-z0-9_-]{20,}")),
     ("Google API key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
-    ("credentials in URL", re.compile(r"(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://[^\s:/@'\"]*:(?P<v>[^\s@'\"]{3,})@[^\s'\"]+", re.I)),
-    # A token as the user (`https://<token>@host`, `https://<token>:x-oauth-basic@host`); `git@` is no token.
-    ("credentials in URL", re.compile(r"(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://(?P<v>[A-Za-z0-9_-]{20,})(?::[^\s@'\"]*)?@[^\s'\"]+", re.I)),
+    ("credentials in URL", re.compile(r"(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://[^\s:/@'\"]*:(?P<v>(?!x-oauth-basic@)[^\s@'\"]{3,})@[^\s'\"]+", re.I)),
+    # A token as the user (`https://<token>@host`, `https://<token>:x-oauth-basic@host`); `git@` and a user name of words are no token.
+    ("credentials in URL", re.compile(r"(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://(?P<v>(?!" + _WORDS + r"[:@])[A-Za-z0-9_-]{20,})(?::[^\s@'\"]*)?@[^\s'\"]+", re.I)),
+    # A token in the query (`?token=`, `&sig=`, `&X-Amz-Signature=`): a value with a digit, not a variable.
+    ("credentials in URL", re.compile(r"(?i)[?&](?:[\w-]*(?:token|secret|password|signature|api_?key)|sig)="
+                                      r"(?P<v>(?![${<])(?=[^\s&#'\"]*\d)[^\s&#'\"`)\\]{8,})")),
     ("hard-coded secret assignment", re.compile(
         r"(?i)(?<![\w.-])[\w.-]*" + _SECRET_NAME + r"['\"]?\s*[:=]\s*" + _QUOTED % 6)),
     ("secret used as env-var fallback default", re.compile(
@@ -157,7 +165,8 @@ CONFIG_EXTS = {  # an extension, or the full name of a dotfile
 SECRET_FILE_RE = re.compile(r"(^|/)(\.env(\.[^/]*)?|id_rsa|id_ed25519|.*\.pem|.*\.p12|.*\.pfx|.*\.key|credentials\.json|service-account.*\.json)$")
 SECRET_FILE_OK_RE = re.compile(r"\.(example|sample|template|dist|defaults?)$|\.env\.(example|sample|template|test)$", re.I)
 PLACEHOLDER_RE = re.compile(r"(?i)(example|changeme|change_me|placeholder|dummy|xxx+|\*\*\*|your[_-]|<[\w .-]+>|\$\{|localhost:|user:pass|username:password"
-                            r"|^[~^>=<]*\d+\.\d+\.\d+)")  # the last one: a version, `"generate-password": "^1.7.0"`
+                            r"|^[~^>=<]*\d+\.\d+\.\d+"  # a version, `"generate-password": "^1.7.0"`
+                            r"|^(?:~|\.\.?)?/" + _WORDS + r"$)")  # a path, `JWT_PRIVATE_KEY=./keys/jwt.pem`
 MAX_LINE = 4000  # a longer line (minified code, a data file) is not searched for secrets
 
 MAX_TEXT_BYTES = 2_000_000
@@ -823,7 +832,7 @@ def analyse(root: Path, max_files: int) -> dict:
     root_pj = load_json(root / "package.json") if "package.json" in fileset else None
     if isinstance(root_pj, dict) and root_pj.get("workspaces"):
         ws = root_pj["workspaces"]
-        pats = ws if isinstance(ws, list) else [ws] if isinstance(ws, str) else as_dict(ws).get("packages", [])
+        pats = [ws] if isinstance(ws, str) else ws.get("packages", []) if isinstance(ws, dict) else ws
         add_ws("npm/yarn/bun workspaces", "package.json", as_list(pats, root / "package.json"), "node")
     if "pnpm-workspace.yaml" in fileset:
         text = read_text(root / "pnpm-workspace.yaml") or ""
@@ -1029,13 +1038,13 @@ def analyse(root: Path, max_files: int) -> dict:
             build_risks.append(f"`{f}` copies the whole build context with no .dockerignore"
                                + (f" — this bakes {', '.join(sorted(leaked)[:3])} into the image" if leaked else ""))
     for f in markers.get("Docker Compose", []):
-        lines = (read_text(root / f) or "").splitlines()
+        lines = [re.sub(r"(^|\s)#.*", "", l) for l in (read_text(root / f) or "").splitlines()]  # no comments
         indent = lambda l: len(l) - len(l.lstrip())
         for n, line in enumerate(lines):
             # `context: <dir>`, or the short form `build: <dir>`.
             m = re.search(r"(?:\bcontext:|^\s*build:(?!\s*\{))\s*['\"]?([^'\",}\s#]+)", line)
-            if not m or "$" in m.group(1) or "://" in m.group(1) or m.group(1).startswith(("/", "git@")):
-                continue  # a variable, an absolute path or a git URL: not a folder of the repo
+            if not m or "$" in m.group(1) or "://" in m.group(1) or m.group(1).startswith(("/", "git@", "&", "*")):
+                continue  # a variable, an absolute path, a git URL, a YAML anchor or alias: not a folder of the repo
             parent = next((l for l in reversed(lines[:n]) if l.strip() and indent(l) < indent(line)), "")
             if re.match(r"\s*(args|labels|environment|annotations):", parent):
                 continue  # a build argument or a label with the name `build`
@@ -1198,7 +1207,8 @@ def md(inv: dict) -> str:
       f"code files {t['code_files']}, code lines {t['code_lines']:,}, test files {t['test_files']}")
     if inv["git"]:
         g = inv["git"]
-        w(f"- **Git:** branch `{g['branch']}`, {g['commits']} commits, {g['first_commit']} → {g['last_commit']}, "
+        w(f"- **Git:** branch `{g['branch']}`, " + (f"{g['commits']} commits, {g['first_commit']} → {g['last_commit']}, "
+                                                    if g["commits"] else "no commits, ") +
           f"{g['contributors']} contributors, {g['uncommitted_changes']} uncommitted changes"
           + (f" (history scoped to this subdirectory of `{g['subdirectory_of']}`)" if g.get("subdirectory_of") else ""))
     else:
