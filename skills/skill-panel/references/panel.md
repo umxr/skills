@@ -31,7 +31,7 @@ Start each model by its route (Gemini first; the other two together when Gemini 
 
 > Panel check. Read the first 5 lines of `<TARGET>/SKILL.md`. Then write the file `<RUN_DIR>/panel-check/<opus|fable|gemini>.txt` with two lines: the exact name and version of the model you are, and the `name:` value you read. Reply with the same two lines.
 
-A model passes when its file exists and holds the right `name:` value. Then write `RUN_DIR/panel.json`:
+When the Gemini route is async, go on with the other preflight items and end the turn with a short status; do not poll. A model passes when its file exists and holds the right `name:` value. Then write `RUN_DIR/panel.json`:
 
 ```json
 { "opus":   { "route": "Agent model=opus",  "model_id": "<as the model reported it>" },
