@@ -55,7 +55,7 @@ Write two files.
 
 - `## Scores`: a table with every metric of the rubric, your score of the round before (if any), and your score now.
 - `## Defects`: for every metric under 10, each defect that costs points, ordered by points lost. For each: an id (`D1`, `D2`, …), the metric numbers it costs (at most two), the file and line or quote, what goes wrong in a realistic run, how you verified it, the smallest fix.
-- `## Closed since the last round` and `## Not closed`: short. For each dispute in the brief, also one that is not about your own defect: say if you accept the editor's evidence. If you do not, the defect stays, with your answer to the evidence. Put the same answer in `disputes` of the score file.
+- `## Closed since the last round` and `## Not closed`: short. For each dispute in the brief, also one that is not about your own defect: say if you accept the editor's evidence. If you do not, the defect stays, with your answer to the evidence. Put the same answer in `disputes` of the score file. An item under `Waiting for the owner` in the brief costs no points while it waits: keep it as a note.
 - `## Notes`: items that cost no points. Keep them; the editor fixes the cheap ones, and a note often becomes a defect two rounds later.
 
 **`RUN_DIR/round<ROUND>/<MODEL>.json`** (the tally script reads this; the keys of `scores` are the metric numbers of `rubric.json`, all of them)
@@ -75,6 +75,6 @@ Write two files.
 }
 ```
 
-Rules that the tally enforces: every metric has an integer score from 1 to 10; every metric under 10 is named by one or more defects; no defect names more than two metrics; a metric at 10 is named by no defect. `disputes` has one entry for each dispute of the brief (the id as the brief gives it, `accepted` true or false); leave it out or empty when the brief has none.
+Rules that the tally enforces: every metric has an integer score from 1 to 10; every metric under 10 is named by one or more defects; no defect names more than two metrics; a metric at 10 is named by no defect. `disputes` has one entry for each dispute of the brief (the id as the brief gives it, for example `gemini D4`, with no added words; `accepted` true or false); leave it out or empty when the brief has none.
 
-Reply with only your scores table and the two paths.
+Reply with only your scores table and the two paths. State no totals: the tally computes them.

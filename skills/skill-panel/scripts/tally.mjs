@@ -156,7 +156,7 @@ export function tallyRound(runDir, n, rubric = loadRubric(runDir)) {
     out.defects[model] = review.defects.length;
     out.model_ids[model] = review.model_id.trim();
     for (const x of review.disputes || []) {
-      const id = x.id.trim();
+      const id = disputeId(x.id);
       (out.disputes[id] ||= {})[model] = x.accepted;
     }
   }
@@ -177,6 +177,12 @@ export function tallyRound(runDir, n, rubric = loadRubric(runDir)) {
   }
   out.valid = complete;
   return out;
+}
+
+// One name for one dispute: "Gemini D4 (second part)" and "gemini D4" are the same dispute.
+export function disputeId(raw) {
+  const m = /^\s*(\w+)\s+(D\d+)\b/i.exec(raw);
+  return m ? `${m[1].toLowerCase()} ${m[2].toUpperCase()}` : raw.trim();
 }
 
 function priorTallies(runDir, n) {
@@ -254,16 +260,23 @@ export function scoredRounds(runDir) {
 export function history(runDir, rubric = loadRubric(runDir)) {
   const max = rubric.metrics.length * 10;
   const lines = [`${pad('Round', 6)} ${pad('commit', 11)} ${MODELS.map((m) => pad(m, 8)).join(' ')} under 10`];
+  const tallies = new Map();
   for (const n of scoredRounds(runDir)) {
     const path = join(roundDir(runDir, n), 'tally.json');
-    const t = existsSync(path) ? readJson(path) : null;
+    if (existsSync(path)) tallies.set(n, readJson(path));
+  }
+  // The best round: the highest total; of equal totals the last one, because it has more fixes.
+  let best = null;
+  for (const [n, t] of tallies) if (t.valid && (best === null || t.total >= tallies.get(best).total)) best = n;
+  for (const n of scoredRounds(runDir)) {
+    const t = tallies.get(n) || null;
     if (!t) {
       lines.push(`${pad(n, 6)} (no tally yet)`);
       continue;
     }
     const cells = MODELS.map((model) => pad(t.totals[model] !== undefined ? `${t.totals[model]}/${max}` : 'invalid', 8));
     const tail = !t.valid ? 'round not valid' : t.all_ten ? 'none: all 10' : `metrics ${t.under_ten.join(', ')}${t.stalled ? '   stalled' : ''}${t.falling ? '   falling' : ''}`;
-    lines.push(`${pad(n, 6)} ${pad((t.commit || '').slice(0, 10), 11)} ${cells.join(' ')} ${tail}`);
+    lines.push(`${pad(n, 6)} ${pad((t.commit || '').slice(0, 10), 11)} ${cells.join(' ')} ${tail}${n === best ? '   best' : ''}`);
   }
   return lines.join('\n');
 }
@@ -389,6 +402,9 @@ function selftest() {
         if (n === 3) assert(next(fdir).startsWith('round 3: start the editor (falling'), 'next names a falling round');
       });
       assert(seen.map((t) => t.falling).join() === 'false,false,true,false', `falling must be true only in round 3 (${seen.map((t) => t.falling).join()})`);
+      const hist = history(fdir).split('\n');
+      assert(hist[1].endsWith('best') && hist.filter((l) => l.endsWith('best')).length === 1, `the history marks only round 1 as best (${hist.join(' | ')})`);
+      assert(disputeId(' Gemini d4 (second part)') === 'gemini D4' && disputeId('note 3') === 'note 3', 'a dispute id has one form');
       const text = formatRound(seen[2], rubric);
       assert(text.includes('falling: true'), 'the table prints falling');
       assert(text.includes('dispute: gemini D4: opus accepted · fable not accepted · gemini no answer'), 'the table prints who accepted a dispute');

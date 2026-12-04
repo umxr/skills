@@ -35,6 +35,7 @@ A good specific metric:
 
 - names one quality that the core metrics do not already score;
 - has a 10 and a 5 written as things a reader can check in the files;
-- comes from the owner's intent or from a way this kind of skill fails in real use.
+- comes from the owner's intent or from a way this kind of skill fails in real use;
+- has a fixed scope when it scores open-ended detection (secrets, bugs or risks found by patterns). Such a detector has no last defect: a reviewer can always find one more form, and each new pattern opens a false result of the opposite kind. Write the 10 as a list of the forms that must be handled and the false results that must not occur, taken from the intent and the skill's own promises. A form outside the list is a note, and the skill must state it as a limit.
 
 When the three proposals are merged: keep a metric that two or three reviewers proposed (in any wording); keep a metric from one reviewer only when it names a real failure the others missed; merge near-duplicates; cap the rubric at 13 metrics in total. Number the final metrics 1 to n, core first.
