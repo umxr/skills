@@ -28,7 +28,7 @@ Read this before you write a finding (specialists), build or change the plan (bo
 
 Written for agents to execute from. Terse and structured, no prose for humans.
 
-1. **Context:** stack, brand summary, brand tests reference, and plan status (`proposed`, then `approved` along with a one-line summary of the user's changes). The implementation orchestrator adds four lines when it starts: `Branch:`, `Base:`, `Baseline:` and `Check files:`.
+1. **Context:** stack, brand summary, brand tests reference, and plan status (`proposed`, then `approved` along with a one-line summary of the user's changes). The implementation orchestrator adds four lines when it starts, each from the first column with no bullet: `Branch:`, `Base:`, `Baseline:` and `Check files:`.
 2. **Tasks,** ordered by dependency (tokens → components → screens), each as:
    ```
    ### HIG-012 Sev: Major | Conf: static | Bucket: Adapt | Effort: S

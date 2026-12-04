@@ -131,7 +131,7 @@ Don't edit `HIG_REVIEW.md` yourself. The implementation orchestrator applies `ap
 
 ## Step 4: Run the implementation orchestrator
 
-**Git preflight first** (you own this because it can need the user). Its result is the `PREFLIGHT` value you pass on. Leave out the paths on the plan's `Check files:` line (`grep '^Check files:' .hig-review/HIG_REVIEW.md`): the checks of an earlier run wrote them, and they are not changes.
+**Git preflight first** (you own this because it can need the user). Its result is the `PREFLIGHT` value you pass on. Leave out the paths on the plan's `Check files:` line (`grep '^Check files:' .hig-review/HIG_REVIEW.md`; a folder stands for each file in it): the checks of an earlier run wrote them, and they are not changes.
 
 | `git status --porcelain --untracked-files=all` and the branch | `PREFLIGHT` |
 |---|---|
@@ -153,6 +153,8 @@ Tell the user in one line that implementation is running, and that it stops if t
 If it returns `stopped: <reason>` instead of a report, show the user and ask. Don't clean up, stash or commit for it.
 - `changes I can't account for: <paths>`: when the user says the files are theirs, run Step 4 again with them as `user's own changes, don't touch: <paths>`. When they aren't, the user decides what happens to them.
 - `can't switch to <branch>: …`: the user's changes are in a file that the branch changed too. Run Step 4 again when the user has committed or moved them.
+- `your file changed during the run: <paths>`: a "don't touch" file was edited after the run started, by an implementer or by the user. Run Step 4 again when the user has looked at the file and it is as they want it.
+- `the project refuses the commit message: …`: a hook wants another format. The round's edits are still in the tree. Ask the user for a format that has `<ID>` in it (`fix(hig): <ID> <summary>`), add it to `Notes:` in `run.md`, and run Step 4 again with the round's paths as `resume, dirty`.
 
 ## Step 5: Hand back
 

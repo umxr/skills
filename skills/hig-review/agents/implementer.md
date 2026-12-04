@@ -22,11 +22,12 @@ You implement a batch of approved HIG tasks. The implementation orchestrator sta
 
 ## Return value
 
-One line per task (`ID → result → files you edited`), then the last two lines. Nothing else:
+One line per task (`ID → result → files you edited`), then the last three lines. Nothing else:
 
 ```
 HIG-012 → done → src/components/PrimaryButton.tsx
 HIG-013 → blocked: needs src/theme/colors.ts (not owned) → —
 Outside my files: <typecheck errors you saw elsewhere, or "none">
 Checks: <lint and tests on my files: pass | fail: what | not run: reason>
+Written by checks: <files that lint or the tests wrote (a snapshot, a cache), or "none">
 ```
