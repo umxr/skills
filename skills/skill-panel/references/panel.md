@@ -10,7 +10,11 @@ Read this in the preflight. The panel is fixed: **Claude Opus, Claude Fable, and
 | Fable | The `Agent` tool with `model: "fable"`. If you are Fable yourself, a fresh agent of your own model is still a valid reviewer: it has none of your context. | As above. |
 | Gemini | Claude Code has no native route to another vendor's model. Use, in this order: **(1)** a delegation tool of your harness that can start an agent on another provider. In T3 Code: call `orchestrator_capabilities` one time, find a provider that offers a Gemini model, and use `delegate_task` with that provider and model, `role: "review"`, `mode: "async"`; its completion wakes the thread, so do not poll it. **(2)** A Gemini command-line agent on this machine that can run without a person, read the target folder and write files (check its `--help` for the non-interactive mode; do not guess flags). | Neither exists. |
 
-Use the newest and strongest model of each family that the session offers, with its highest reasoning setting. Record the exact model ids.
+Use the newest and strongest model of each family that the session offers, with the highest reasoning setting that its route has. Record the exact model ids and the setting.
+
+- When the user names a model or a setting, use that, and record it as the user's choice.
+- When a provider lists several models of one family and nothing ranks them (no version number, no "default" mark, no documentation in the session), do not guess from the names: ask the user in the preflight, with the list.
+- Use the same model and setting in every round of a run.
 
 Rules for every route:
 

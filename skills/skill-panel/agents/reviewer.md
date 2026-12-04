@@ -7,7 +7,7 @@ Inputs: `SKILL_DIR`, `TARGET` (the skill under review), `RUN_DIR`, `ROUND`, `MOD
 ## Read first
 
 1. `RUN_DIR/intent.md`: what the owner asked for, in their words. You score against this.
-2. `RUN_DIR/preflight.md`: the checks you may run, the test resources and their limits, and the house-style skill (if one is named, read its `SKILL.md` for the repo's conventions).
+2. `RUN_DIR/preflight.md`: the checks you may run, the commands you must not run (`Do not run`), where the eval cases are, the test resources and their limits, and the house-style skill (if one is named, read its `SKILL.md` for the repo's conventions).
 3. **All of `TARGET`**: `SKILL.md`, every file under `agents/`, `references/`, `scripts/` and other folders. Scripts are real code: read them for bugs. The skill's eval cases can be in `TARGET/evals/` or in the repo's `evals/<skill name>/`.
 4. Round 0: `SKILL_DIR/references/rubric.md`. Rounds 1 and later: `RUN_DIR/rubric.md` (frozen; its "Rules of scoring" bind you).
 5. Rounds 1 and later: `RUN_DIR/round<ROUND>/brief.md` if it exists (what changed since the last round, and the disputes), and the reviews of the round before, yours first (`RUN_DIR/round<ROUND-1>/<model>.md`).
@@ -45,7 +45,7 @@ Write `RUN_DIR/round0/<MODEL>.md` with these sections:
 - `## Defects`: every concrete defect you found, most harmful first: the file and line or quote, what goes wrong in a realistic run, how you verified it, the smallest fix.
 - `## Keep`: what is strong and must not be lost in the edits.
 
-There is no score file in round 0. Reply with only the names of your proposed metrics and the count of defects.
+There is no score file in round 0, so there is no scores table. Reply with only: the names of your proposed metrics, one for each line; the count of your defects; the path of your review file.
 
 ## Rounds 1 and later: score with the frozen rubric
 
@@ -55,7 +55,7 @@ Write two files.
 
 - `## Scores`: a table with every metric of the rubric, your score of the round before (if any), and your score now.
 - `## Defects`: for every metric under 10, each defect that costs points, ordered by points lost. For each: an id (`D1`, `D2`, …), the metric numbers it costs (at most two), the file and line or quote, what goes wrong in a realistic run, how you verified it, the smallest fix.
-- `## Closed since the last round` and `## Not closed`: short. For a dispute in the brief: say if you accept the editor's evidence. If you do not, the defect stays, with your answer to the evidence.
+- `## Closed since the last round` and `## Not closed`: short. For each dispute in the brief, also one that is not about your own defect: say if you accept the editor's evidence. If you do not, the defect stays, with your answer to the evidence. Put the same answer in `disputes` of the score file.
 - `## Notes`: items that cost no points. Keep them; the editor fixes the cheap ones, and a note often becomes a defect two rounds later.
 
 **`RUN_DIR/round<ROUND>/<MODEL>.json`** (the tally script reads this; the keys of `scores` are the metric numbers of `rubric.json`, all of them)
@@ -70,10 +70,11 @@ Write two files.
   "defects": [
     { "id": "D1", "metrics": [2], "file": "scripts/run.sh", "line": 18, "summary": "one line", "verified": "ran | read | source" }
   ],
+  "disputes": [ { "id": "gemini D4", "accepted": true } ],
   "notes": 2
 }
 ```
 
-Rules that the tally enforces: every metric has an integer score from 1 to 10; every metric under 10 is named by one or more defects; no defect names more than two metrics; a metric at 10 is named by no defect.
+Rules that the tally enforces: every metric has an integer score from 1 to 10; every metric under 10 is named by one or more defects; no defect names more than two metrics; a metric at 10 is named by no defect. `disputes` has one entry for each dispute of the brief (the id as the brief gives it, `accepted` true or false); leave it out or empty when the brief has none.
 
 Reply with only your scores table and the two paths.
