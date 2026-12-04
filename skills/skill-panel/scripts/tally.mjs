@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Tally for the skill panel. No dependencies.
 //
-//   tally.mjs <RUN_DIR> <N>         validate the three score files of round N, print the table,
+//   tally.mjs <RUN_DIR> <N>         validate the three score files of round N, print the table
+//                                   (with all_ten, stalled, falling and the answers to disputes),
 //                                   write <RUN_DIR>/round<N>/tally.json
 //   tally.mjs <RUN_DIR> --history   the totals of every scored round
 //   tally.mjs <RUN_DIR> --next      where a stopped run continues
@@ -84,6 +85,16 @@ export function validateReview(review, { model, round, metricNumbers, commit }) 
       else named.add(String(m));
     }
   });
+  if (review.disputes !== undefined) {
+    if (!Array.isArray(review.disputes)) errors.push('"disputes" is not an array');
+    else {
+      review.disputes.forEach((x, i) => {
+        if (!x || typeof x.id !== 'string' || !x.id.trim() || typeof x.accepted !== 'boolean') {
+          errors.push(`dispute ${i + 1}: needs an "id" (as the brief names it) and "accepted" true or false`);
+        }
+      });
+    }
+  }
   for (const key of want) {
     const s = scores[key];
     if (!Number.isInteger(s)) continue;
@@ -113,10 +124,12 @@ export function tallyRound(runDir, n, rubric = loadRubric(runDir)) {
     totals: {},
     defects: {},
     model_ids: {},
+    disputes: {},
     invalid: [],
     under_ten: [],
     all_ten: false,
     stalled: false,
+    falling: false,
   };
   if (!commit) out.invalid.push({ model: 'round', errors: [`round${n}/commit is missing: record the commit before the reviewers start`] });
 
@@ -142,6 +155,10 @@ export function tallyRound(runDir, n, rubric = loadRubric(runDir)) {
     out.totals[model] = metricNumbers.reduce((sum, m) => sum + review.scores[String(m)], 0);
     out.defects[model] = review.defects.length;
     out.model_ids[model] = review.model_id.trim();
+    for (const x of review.disputes || []) {
+      const id = x.id.trim();
+      (out.disputes[id] ||= {})[model] = x.accepted;
+    }
   }
 
   // Three score files from one model are not a panel of three.
@@ -156,14 +173,13 @@ export function tallyRound(runDir, n, rubric = loadRubric(runDir)) {
     out.all_ten = out.under_ten.length === 0;
     out.total = MODELS.reduce((sum, model) => sum + out.totals[model], 0);
     out.stalled = !out.all_ten && isStalled(runDir, n, out);
+    out.falling = !out.all_ten && isFalling(runDir, n, out);
   }
   out.valid = complete;
   return out;
 }
 
-// Stalled: three rounds in a row with no gain in the total and the same metrics under 10.
-function isStalled(runDir, n, current) {
-  if (n < 3) return false;
+function priorTallies(runDir, n) {
   const prior = [n - 2, n - 1].map((r) => {
     const path = join(roundDir(runDir, r), 'tally.json');
     if (!existsSync(path)) return null;
@@ -173,7 +189,23 @@ function isStalled(runDir, n, current) {
       return null;
     }
   });
-  if (prior.some((t) => !t || !t.valid)) return false;
+  return prior.some((t) => !t || !t.valid) ? null : prior;
+}
+
+// Falling: the total went down two rounds in a row. Fixes add more defects than they close.
+function isFalling(runDir, n, current) {
+  if (n < 3) return false;
+  const prior = priorTallies(runDir, n);
+  if (!prior) return false;
+  const [a, b] = prior;
+  return b.total < a.total && current.total < b.total;
+}
+
+// Stalled: three rounds in a row with no gain in the total and the same metrics under 10.
+function isStalled(runDir, n, current) {
+  if (n < 3) return false;
+  const prior = priorTallies(runDir, n);
+  if (!prior) return false;
   const [a, b] = prior;
   const same = (x, y) => x.length === y.length && x.every((v, i) => v === y[i]);
   return b.total <= a.total && current.total <= a.total && same(a.under_ten, b.under_ten) && same(b.under_ten, current.under_ten);
@@ -201,6 +233,11 @@ export function formatRound(t, rubric) {
   if (t.valid && t.under_ten.length) lines.push(`under_ten: ${t.under_ten.join(', ')}`);
   lines.push(`all_ten: ${t.all_ten}`);
   lines.push(`stalled: ${t.stalled}`);
+  lines.push(`falling: ${Boolean(t.falling)}`);
+  for (const [id, by] of Object.entries(t.disputes || {})) {
+    const cells = MODELS.map((m) => `${m} ${by[m] === true ? 'accepted' : by[m] === false ? 'not accepted' : 'no answer'}`);
+    lines.push(`dispute: ${id}: ${cells.join(' · ')}`);
+  }
   return lines.join('\n');
 }
 
@@ -225,7 +262,7 @@ export function history(runDir, rubric = loadRubric(runDir)) {
       continue;
     }
     const cells = MODELS.map((model) => pad(t.totals[model] !== undefined ? `${t.totals[model]}/${max}` : 'invalid', 8));
-    const tail = !t.valid ? 'round not valid' : t.all_ten ? 'none: all 10' : `metrics ${t.under_ten.join(', ')}${t.stalled ? '   stalled' : ''}`;
+    const tail = !t.valid ? 'round not valid' : t.all_ten ? 'none: all 10' : `metrics ${t.under_ten.join(', ')}${t.stalled ? '   stalled' : ''}${t.falling ? '   falling' : ''}`;
     lines.push(`${pad(n, 6)} ${pad((t.commit || '').slice(0, 10), 11)} ${cells.join(' ')} ${tail}`);
   }
   return lines.join('\n');
@@ -247,7 +284,7 @@ export function next(runDir) {
   if (!t.valid) return `round ${n}: run the tally again; the last one was not valid`;
   if (t.all_ten) return `round ${n}: all 10, write the report`;
   if (t.stalled) return `round ${n}: stalled, write the report`;
-  if (!existsSync(join(dir, 'changes.md'))) return `round ${n}: start the editor`;
+  if (!existsSync(join(dir, 'changes.md'))) return `round ${n}: start the editor${t.falling ? ' (falling: ask the user first, if you have not)' : ''}`;
   return `round ${n + 1}: start the reviewers`;
 }
 
@@ -329,6 +366,35 @@ function selftest() {
     check({ ...base, model_id: '' }, '"model_id" is empty');
     check({ ...base, scores: { 1: 9, 2: 10, 3: 10 }, defects: [{ id: 'D1', metrics: [1], file: 'a' }] }, 'no "summary"');
     check({ ...base, scores: { 1: 9, 2: 10, 3: 10 }, defects: [d('D1', [7])] }, 'not in the rubric');
+
+    check({ ...base, disputes: [{ id: 'gemini D4' }] }, 'needs an "id"');
+
+    // Falling: the total goes down two rounds in a row. Disputes are listed by id.
+    const fdir = mkdtempSync(join(tmpdir(), 'skill-panel-tally-'));
+    try {
+      writeFileSync(join(fdir, 'rubric.json'), JSON.stringify(rubric));
+      const lows = [{ 1: 10, 2: 10, 3: 10 }, { 1: 10, 2: 9, 3: 10 }, { 1: 10, 2: 8, 3: 10 }, { 1: 10, 2: 8, 3: 10 }];
+      const seen = [];
+      lows.forEach((scores, i) => {
+        const n = i + 1;
+        const body = (model, s, defects, extra = {}) => ({ round: n, model, model_id: `${model}-x`, commit: `c${n}`, scores: s, defects, notes: 0, ...extra });
+        mkdirSync(roundDir(fdir, n), { recursive: true });
+        writeFileSync(join(roundDir(fdir, n), 'commit'), `c${n}\n`);
+        writeFileSync(join(roundDir(fdir, n), 'opus.json'), JSON.stringify(body('opus', scores, scores[2] < 10 ? [d('D1', [2])] : [], { disputes: [{ id: 'gemini D4', accepted: true }] })));
+        writeFileSync(join(roundDir(fdir, n), 'fable.json'), JSON.stringify(body('fable', { 1: 9, 2: 10, 3: 10 }, [d('D1', [1])], { disputes: [{ id: 'gemini D4', accepted: false }] })));
+        writeFileSync(join(roundDir(fdir, n), 'gemini.json'), JSON.stringify(body('gemini', ten, [])));
+        const t = tallyRound(fdir, n);
+        writeFileSync(join(roundDir(fdir, n), 'tally.json'), JSON.stringify(t));
+        seen.push(t);
+        if (n === 3) assert(next(fdir).startsWith('round 3: start the editor (falling'), 'next names a falling round');
+      });
+      assert(seen.map((t) => t.falling).join() === 'false,false,true,false', `falling must be true only in round 3 (${seen.map((t) => t.falling).join()})`);
+      const text = formatRound(seen[2], rubric);
+      assert(text.includes('falling: true'), 'the table prints falling');
+      assert(text.includes('dispute: gemini D4: opus accepted · fable not accepted · gemini no answer'), 'the table prints who accepted a dispute');
+    } finally {
+      rmSync(fdir, { recursive: true, force: true });
+    }
 
     // Two reviewers that are the same model.
     for (const m of MODELS) write(5, m, ten, [], { model_id: m === 'gemini' ? 'Opus-X' : `${m}-x` });

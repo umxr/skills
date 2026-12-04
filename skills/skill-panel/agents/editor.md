@@ -8,11 +8,12 @@ Read first: `RUN_DIR/intent.md`, `RUN_DIR/preflight.md`, `SKILL_DIR/references/r
 
 ## Limits
 
-- Edit only files in `TARGET` (and the target's eval cases, where the repo keeps them). Never edit `RUN_DIR/rubric.md`, `rubric.json` or a review file after the rubric gate.
+- Edit only files in `TARGET` and the target's eval cases (in `TARGET/evals/`, or where `Eval cases` of the preflight says). An eval case that you add or change and cannot run is not proof: list it under `Not run` in `changes.md`. Never run a command of `Do not run`. Never edit `RUN_DIR/rubric.md`, `rubric.json` or a review file after the rubric gate.
 - Work on the branch of the preflight. One commit for each round, message `panel r<ROUND>: <what changed, in a few words>`. No AI attribution lines. Do not push. Do not commit `.skill-panel/`.
 - Do not raise a score by lowering the bar: do not delete a promise of the skill to remove the defect about it, unless the promise was wrong for the owner's intent, and then say so in `changes.md`.
 - Do not write for the reviewers. No text in the skill that argues with a review, explains a past defect, or tells a reader how to score. The skill is for the agent that runs it.
 - Keep the skill's own style, and keep it lean. A fix that adds a paragraph where a changed sentence does the job makes the next round worse. Prefer to remove a special case over adding a rule for it.
+- Add no feature. A fix that needs a new mechanism (a new state, a new file that agents write, a new step) opens more defects than it closes: every later round must review it. First try to close the defect inside what the skill already does. If that cannot work and the case is rare, state the limit in the skill in one honest sentence (what it does not handle, and what the user sees then); that is a true statement of scope, not a lower bar, as long as the owner's intent does not ask for the case. Add the mechanism only when the intent needs it, and say so in `changes.md` under `New mechanisms`.
 
 ## Round 0: merge the rubric and apply the first critique
 
@@ -33,7 +34,7 @@ Read first: `RUN_DIR/intent.md`, `RUN_DIR/preflight.md`, `SKILL_DIR/references/r
 3. **Fix the cause, in every place.** Before you edit, search the whole target for the same text, name or rule (`grep`): a rule that lives in three briefs must change in all three, or the next round reports the two you missed. When a rule exists in several files, make one file the source and let the others point to it.
 4. **Look for what the fix opens.** For each change ask: which other step reads this file, name or value? What happens on the failure path, on a resume, on the second pass? New mechanisms need the same care as the first draft. If a fix needs a new mechanism, prefer a script with a self-test over three paragraphs of prose.
 5. **Fix the cheap notes.** A note that takes one changed line, do it now. Leave notes that are pure taste, and list them as left.
-6. **Run the checks** of the preflight after the edits, and any test a reviewer wrote that showed a defect (copy the idea into the target's own tests when it has a test file). A check that fails: repair it. If you cannot, restore the files of that fix (`git checkout -- <files>`), mark the defect `not fixed: <why>`, and say so in your reply.
+6. **Run the checks** of the preflight after the edits, all of them and in every round, and any test a reviewer wrote that showed a defect (copy the idea into the target's own tests when it has a test file). A check that fails: repair it. If you cannot, restore the files of that fix (`git checkout -- <files>`), mark the defect `not fixed: <why>`, and say so in your reply. Tests of your own (a scratch repo, a mock) are welcome, but keep them apart from the checks of the preflight, and say for each fix if you ran it or only traced it by reading.
 7. **Commit** the round's changes in one commit.
 8. **Write `RUN_DIR/round<ROUND>/changes.md`:**
 
@@ -52,8 +53,20 @@ Read first: `RUN_DIR/intent.md`, `RUN_DIR/preflight.md`, `SKILL_DIR/references/r
    ## Notes
    - fixed: <…>   left: <…>
 
+   ## New mechanisms
+   - <what you added that the skill did not have, and the line of the intent that needs it, or none>
+
    ## Checks
-   <each command and its result>
+   <each command of the preflight and its result>
+
+   ## Own tests
+   <each test of your own and its result>. Fixes run: <n>. Fixes traced only: <n>.
+
+   ## Not run
+   - <eval cases and other files that you added or changed and nothing ran, or none>
+
+   ## Size
+   <bytes of all files in TARGET before this round> → <after>
    ```
 
 9. **Write the next brief, `RUN_DIR/round<ROUND+1>/brief.md`**, for the reviewers. Neutral words, no pleading:
@@ -68,5 +81,7 @@ Read first: `RUN_DIR/intent.md`, `RUN_DIR/preflight.md`, `SKILL_DIR/references/r
    ## Disputed (accept the evidence, or answer it)
    - <reviewer id>: <claim>. Evidence: <…>
    ```
+
+   Give each dispute the reviewer id as its name (`gemini D4`); the reviewers answer by that id in their score files.
 
 Return only what the prompt asks for.
