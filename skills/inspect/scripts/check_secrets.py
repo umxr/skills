@@ -5,7 +5,7 @@ Usage:
     python3 check_secrets.py <repo-root> <file> [<file> ...]
 
 Finds secret values in the repo: the detectors of inventory.py (credentials in
-URLs, hard-coded secret assignments, env-var fallbacks, secret values in config
+URLs and connection strings, hard-coded secret assignments, env-var fallbacks, secret values in config
 files, known key formats), the secret-named variables of .env-style files
 (also .env files that git ignores), and the bodies of private keys. Then it
 checks each given file for the whole value or any 8-character piece of it.
@@ -25,11 +25,11 @@ value. Exit code 0 if clean, 1 if anything leaks, 2 if the check could not run
 Limits: it knows only the secrets its detectors find (none on a line of more
 than 4000 characters), and it cannot see a piece shorter than 8 characters.
 A secret that is a plain word (not generated, as above) passes when the repo
-has it on another line. A private key that is a
-list of strings, one for each line, is not known. `clean` is a check passed,
-not proof.
+has it on another line. A secret of lower-case words with `/` in it is a path.
+A private key that is a list of strings, one for each line, is not known.
+`clean` is a check passed, not proof.
 """
-# After each edit of this file, run `python3 selftest.py` (the same folder).
+# After each edit of this file, run `selftest.py` of this folder.
 
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ ENV_SECRET_NAME = re.compile(
     r"(?i)(?:^|_)(SECRET|PASSWORD|PASSWD|PASS|PWD|TOKEN|KEY|APIKEY|CREDENTIALS?|PRIVATE|SALT|DSN)(?:_|$)")
 ENV_SETTING_NAME = re.compile(
     r"(?i)_(FILE|PATH|DIR|NAME|HEADER|ISSUER|AUDIENCE|ALGO|ALGORITHM|PREFIX|TTL|EXPIRY|EXPIRES(_IN)?|LENGTH|ROUNDS"
-    r"|TYPE|HOST|NETWORK|SUBNET|ENDPOINT|URL|URI|REGION|(?<!SECRET_)ID|PROJECT|BUCKET|ALIAS|ARN|VERSION)$")
+    r"|TYPE|HOST|NETWORK|SUBNET|ENDPOINT|URL|URI|REGION|(?<!SECRET_)ID|PROJECT|BUCKET|ALIAS|ARN|VERSION|HASHER|SCHEME|POLICY)$")
 KEY_FILE = re.compile(r"(^|/)(id_rsa|id_ed25519|[^/]*\.pem|[^/]*\.key)$")
 KEY_BEGIN = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----")
 KEY_PIECE = re.compile(r"[A-Za-z0-9+/=]{16,}")
@@ -62,7 +62,7 @@ KEY_LINE = re.compile(r"""[\s"'+,(]*(?:[A-Za-z0-9/=][A-Za-z0-9+/=]*|(?:Proc-Type
 # The rest of a BEGIN line. With the END on the line: the body, in base64 runs. With no END: the body
 # so far and the end of a string that goes on (`\n" +`), or nothing. Other text only names the header.
 KEY_INLINE = re.compile(r"(?:\\[nr]|[\sA-Za-z0-9+/=])*")
-KEY_OPEN = re.compile(r"""((?:\\[nr]|[A-Za-z0-9+/=])*)["']?\s*[+\\]?\s*""")
+KEY_OPEN = re.compile(r"""((?:\\[nr]|[A-Za-z0-9+/=])*)["']?(?:\s*[+\\])?\s*""")
 # A value that looks generated, not a plain word such as `postgres` or `password`.
 GENERATED = re.compile(r"(?=.*[A-Za-z])(?=.*\d).{8,}", re.S)
 
