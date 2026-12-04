@@ -127,30 +127,33 @@ TEST_PATTERNS = [
 TODO_RE = re.compile(r"\b(TODO|FIXME|HACK|XXX)\b")
 
 # The end of a name that holds a secret: `password`, `DB_PASS`, `jwtSecret`, `GITLAB_TOKEN`, `authToken`,
-# `STRIPE_API_KEY`, `AWS_SECRET_ACCESS_KEY`. Not a bare `key`, and not `bypass` or `jsonwebtoken`.
-_SECRET_NAME = (r"(?:password|passwd|secret|(?<![A-Za-z])(?:pass|pwd|token)|(?-i:(?<=[a-z])Token)"
+# `STRIPE_API_KEY`, `AWS_SECRET_ACCESS_KEY`, `:_auth` (.npmrc). Not a bare `key`, and not `bypass` or `jsonwebtoken`.
+_SECRET_NAME = (r"(?:password|passwd|secret|(?<![A-Za-z])(?:pass|pwd|token)|(?-i:(?<=[a-z])Token)|(?<=:)_auth"
                 r"|(?:secret|api|access|private|signing|encryption|master)[_-]?(?:access[_-]?)?key(?:[_-]?id)?)")
 # A quoted value: not a reference to a variable (`$VAR`, `${VAR}`, `{name}`); `$` and `{` can be inside it.
 _QUOTED = r"['\"](?P<v>(?![${])[^'\"\s]{%d,})['\"]"
 # Each pattern matches a secret; the group `v`, where there is one, is the value alone.
 SECRET_PATTERNS = [
     ("AWS access key id", re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b")),
-    ("private key block", re.compile(r"-----BEGIN (RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY")),
-    ("GitHub token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b")),
+    ("private key block", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY")),
+    ("GitHub token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,})\b")),
     ("Slack token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b")),
     ("Stripe/OpenAI-style secret key", re.compile(r"\bsk_(live|test)_[A-Za-z0-9]{10,}|\bsk-[A-Za-z0-9_-]{20,}")),
     ("Google API key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
     ("credentials in URL", re.compile(r"(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://[^\s:/@'\"]*:(?P<v>[^\s@'\"]{3,})@[^\s'\"]+", re.I)),
+    # A token as the user (`https://<token>@host`, `https://<token>:x-oauth-basic@host`); `git@` is no token.
+    ("credentials in URL", re.compile(r"(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://(?P<v>[A-Za-z0-9_-]{20,})(?::[^\s@'\"]*)?@[^\s'\"]+", re.I)),
     ("hard-coded secret assignment", re.compile(
         r"(?i)(?<![\w.-])[\w.-]*" + _SECRET_NAME + r"['\"]?\s*[:=]\s*" + _QUOTED % 6)),
     ("secret used as env-var fallback default", re.compile(
         r"(?i)(?:(?:getenv|environ\.get|env\.get)\s*\(\s*['\"]\w*(?:SECRET|PASSWORD|PASSWD|TOKEN|API_?KEY|PRIVATE_KEY)\w*['\"]\s*,"
         r"|process\.env\.\w*(?:SECRET|PASSWORD|TOKEN|API_?KEY)\w*\s*(?:\?\?|\|\|))\s*" + _QUOTED % 8)),
 ]
-# Config formats where a secret value has no quotes: `DB_PASSWORD: value`, `api.key=value`.
+# Config formats where a secret value has no quotes: `DB_PASSWORD: value`, `api.key=value`, `//host/:_authToken=value`.
 CONFIG_SECRET_RE = re.compile(
-    r"(?i)^\s*(?:export\s+|-\s+)?['\"]?[\w./-]*" + _SECRET_NAME + r"['\"]?\s*[:=]\s*(?P<v>[^\s'\"$<{#][^\s#]{5,})\s*(?:#.*)?$")
-CONFIG_EXTS = {".yml", ".yaml", ".properties", ".ini", ".cfg", ".conf", ".toml", ".tfvars", ".envrc", ".npmrc", ".pypirc"}
+    r"(?i)^\s*(?:export\s+|-\s+)?['\"]?[\w./:-]*" + _SECRET_NAME + r"['\"]?\s*[:=]\s*(?P<v>[^\s'\"$<{#][^\s#]{5,})\s*(?:#.*)?$")
+CONFIG_EXTS = {  # an extension, or the full name of a dotfile
+    ".yml", ".yaml", ".properties", ".ini", ".cfg", ".conf", ".toml", ".tfvars", ".envrc", ".npmrc", ".pypirc"}
 SECRET_FILE_RE = re.compile(r"(^|/)(\.env(\.[^/]*)?|id_rsa|id_ed25519|.*\.pem|.*\.p12|.*\.pfx|.*\.key|credentials\.json|service-account.*\.json)$")
 SECRET_FILE_OK_RE = re.compile(r"\.(example|sample|template|dist|defaults?)$|\.env\.(example|sample|template|test)$", re.I)
 PLACEHOLDER_RE = re.compile(r"(?i)(example|changeme|change_me|placeholder|dummy|xxx+|\*\*\*|your[_-]|<[\w .-]+>|\$\{|localhost:|user:pass|username:password"
@@ -172,7 +175,7 @@ def line_secrets(fname: str, line: str) -> list[tuple[str, str, str]]:
             if not PLACEHOLDER_RE.search(m.group(0) if kind == "credentials in URL" else value):
                 out.append((kind, value, m.group(0)))
     name = fname.rsplit("/", 1)[-1]
-    if not out and (os.path.splitext(name)[1] in CONFIG_EXTS or name.startswith(".env")):
+    if not out and (os.path.splitext(name)[1] in CONFIG_EXTS or name in CONFIG_EXTS or name.startswith(".env")):
         m = CONFIG_SECRET_RE.match(line)
         if m and not PLACEHOLDER_RE.search(m.group("v")):
             out.append(("secret value in a config file", m.group("v").rstrip("'\""), m.group(0)))
@@ -821,17 +824,19 @@ def analyse(root: Path, max_files: int) -> dict:
     if isinstance(root_pj, dict) and root_pj.get("workspaces"):
         ws = root_pj["workspaces"]
         pats = ws if isinstance(ws, list) else [ws] if isinstance(ws, str) else as_dict(ws).get("packages", [])
-        add_ws("npm/yarn/bun workspaces", "package.json", pats if isinstance(pats, list) else [], "node")
+        add_ws("npm/yarn/bun workspaces", "package.json", as_list(pats, root / "package.json"), "node")
     if "pnpm-workspace.yaml" in fileset:
         text = read_text(root / "pnpm-workspace.yaml") or ""
         pats = yaml_list(text, "packages")
-        if not pats and re.search(r"(?m)^packages\s*:", text):  # a list in a form that yaml_list cannot read
+        # A list in a form that yaml_list cannot read; `packages: []` is an empty list.
+        if not pats and re.search(r"(?m)^['\"]?packages['\"]?\s*:(?!\s*\[\s*\]\s*(?:#.*)?$)", text):
             UNREADABLE.append(str((root / "pnpm-workspace.yaml").resolve()))
         add_ws("pnpm workspace", "pnpm-workspace.yaml", pats, "node")
     if "lerna.json" in fileset:
         lj = as_dict(load_json(root / "lerna.json"))
+        pats = as_list(lj.get("packages"), root / "lerna.json")
         if isinstance(lj.get("packages"), list):
-            add_ws("Lerna", "lerna.json", lj["packages"], "node")
+            add_ws("Lerna", "lerna.json", pats, "node")
     if "rush.json" in fileset:
         rj = as_dict(load_json(root / "rush.json"))
         add_ws("Rush", "rush.json", [as_dict(p).get("projectFolder", "")
@@ -1029,8 +1034,11 @@ def analyse(root: Path, max_files: int) -> dict:
         for n, line in enumerate(lines):
             # `context: <dir>`, or the short form `build: <dir>`.
             m = re.search(r"(?:\bcontext:|^\s*build:(?!\s*\{))\s*['\"]?([^'\",}\s#]+)", line)
-            if not m or "$" in m.group(1) or m.group(1).startswith("/"):
-                continue
+            if not m or "$" in m.group(1) or "://" in m.group(1) or m.group(1).startswith(("/", "git@")):
+                continue  # a variable, an absolute path or a git URL: not a folder of the repo
+            parent = next((l for l in reversed(lines[:n]) if l.strip() and indent(l) < indent(line)), "")
+            if re.match(r"\s*(args|labels|environment|annotations):", parent):
+                continue  # a build argument or a label with the name `build`
             # The `dockerfile:` of the same build mapping: on this line (flow style),
             # or a sibling key at the same indent (block style).
             block = [line]
