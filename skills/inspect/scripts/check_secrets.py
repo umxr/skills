@@ -32,7 +32,7 @@ its `=`, or a bracket, a quote, `,` or `&` in it.
 A private key that is a list of strings, one for each line, is not known.
 `clean` is a check passed, not proof.
 """
-# After each edit of this file, run `selftest.py` of this folder.
+# After each edit of this file, run `evals/inspect-scripts/selftest.py` of the skills repo.
 
 from __future__ import annotations
 

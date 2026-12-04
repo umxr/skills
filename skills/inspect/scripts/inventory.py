@@ -13,7 +13,7 @@ so). It never runs package managers, builds or network calls: it only reads
 files and, when the root is a git repo, runs read-only git commands. What it
 could not read is listed under "Warnings" at the top of the summary.
 """
-# After each edit of this file, run `selftest.py` of this folder.
+# After each edit of this file, run `evals/inspect-scripts/selftest.py` of the skills repo.
 
 from __future__ import annotations
 
