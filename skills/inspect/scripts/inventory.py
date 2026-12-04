@@ -138,6 +138,7 @@ _QUOTED = r"['\"](?P<v>(?![${])[^'\"\s]{%d,})['\"]"
 # A name or a path made of words, each with its digits at the end (`svc-harbor-api`, `web-app-v2`, `oauth2/token`): not a generated value.
 _WORD = r"(?-i:[A-Z]?[a-z]+\d{0,4}|[A-Z]+\d{0,4}|\d{1,4})"
 _WORDS = r"[-_./~]*%s(?:[-_./]+%s)*/?" % (_WORD, _WORD)
+_ENV_NAME = r"\w*(?:SECRET|PASSWORD|PASSWD|TOKEN|(?:API_?|PRIVATE_|SIGNING_|ENCRYPTION_|MASTER_)KEY)\w*"
 # Each pattern matches a secret; the group `v`, where there is one, is the value alone.
 SECRET_PATTERNS = [
     ("AWS access key id", re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b")),
@@ -152,16 +153,19 @@ SECRET_PATTERNS = [
     # A token in the query (`?token=`, `&sig=`, `&X-Amz-Signature=`): a value with a digit, not a variable.
     ("credentials in URL", re.compile(r"(?i)[?&](?:[\w-]*(?:token|secret|password|signature|(?:api|access)[_-]?key)|sig)="
                                       r"(?P<v>(?![${<])(?=[^\s&#'\"`)\\]*\d)[^\s&#'\"`)\\]{8,})")),
-    # A `password=` pair in a connection string of pairs (ADO.NET `Server=…;Password=…;`, libpq `host=… password=…`).
+    # Each `password=` pair of a connection string of pairs (ADO.NET `Server=…;Password=…`, libpq `host=… password=…`),
+    # on a line with CONN_KEY_RE. No space at the `=` (`password = cfg.dbPassword` is code); the value is not a
+    # name in upper case or the word `password` (a template, a variable).
     ("password in a connection string", re.compile(
-        r"(?i)^(?=.*\b(?:server|host|data source|database|dbname|user(?: ?id)?|uid)\s*=).*?[;\s'\"](?:password|pwd)\s*=\s*"
-        r"(?P<v>(?![$<%])[^\s;'\"&,()\[\]{}]{6,})(?=[;\s'\"])")),
+        r"(?i)(?:^|[;\s'\"`=])(?:password|pwd)=(?P<v>(?![$<%])(?!(?:password|(?-i:[A-Z_]+))(?:[;\s'\"`]|$))"
+        r"[^\s;'\"`&,()\[\]{}]{6,})(?=[;\s'\"`]|$)")),
     ("hard-coded secret assignment", re.compile(
         r"(?i)(?<![\w.-])[\w.-]*" + _SECRET_NAME + r"['\"]?\s*[:=]\s*" + _QUOTED % 6)),
     ("secret used as env-var fallback default", re.compile(
-        r"(?i)(?:(?:getenv|environ\.get|env\.get)\s*\(\s*['\"]\w*(?:SECRET|PASSWORD|PASSWD|TOKEN|(?:API_?|PRIVATE_|SIGNING_|ENCRYPTION_|MASTER_)KEY)\w*['\"]\s*,"
-        r"|process\.env\.\w*(?:SECRET|PASSWORD|TOKEN|API_?KEY)\w*\s*(?:\?\?|\|\|))\s*" + _QUOTED % 8)),
+        r"(?i)(?:(?:getenv|environ\.get|env\.get)\s*\(\s*['\"]" + _ENV_NAME + r"['\"]\s*,"
+        r"|process\.env\." + _ENV_NAME + r"\s*(?:\?\?|\|\|))\s*" + _QUOTED % 8)),
 ]
+CONN_KEY_RE = re.compile(r"(?i)(?:^|[;\s'\"`=])(?:server|host|data source|database|dbname|user(?:name| ?id)?|uid)=")
 # Config formats where a secret value has no quotes: `DB_PASSWORD: value`, `api.key=value`, `//host/:_authToken=value`.
 CONFIG_SECRET_RE = re.compile(
     r"(?i)^\s*(?:export\s+|-\s+)?['\"]?[\w./:-]*" + _SECRET_NAME + r"['\"]?\s*[:=]\s*(?P<v>[^\s'\"$<{#][^\s#]{5,})\s*(?:#.*)?$")
@@ -187,6 +191,8 @@ def line_secrets(fname: str, line: str) -> list[tuple[str, str, str]]:
         return []
     out = []
     for kind, rx in SECRET_PATTERNS:
+        if kind == "password in a connection string" and not CONN_KEY_RE.search(line):
+            continue
         for m in rx.finditer(line):
             value = m.groupdict().get("v") or m.group(0)
             # A URL is a placeholder as a whole (`user:pass@`, `@localhost:`); other kinds by their value.

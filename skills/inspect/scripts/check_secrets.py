@@ -5,17 +5,18 @@ Usage:
     python3 check_secrets.py <repo-root> <file> [<file> ...]
 
 Finds secret values in the repo: the detectors of inventory.py (credentials in
-URLs and connection strings, hard-coded secret assignments, env-var fallbacks, secret values in config
-files, known key formats), the secret-named variables of .env-style files
-(also .env files that git ignores), and the bodies of private keys. Then it
-checks each given file for the whole value or any 8-character piece of it.
+URLs and connection strings, hard-coded secret assignments, env-var fallbacks,
+secret values in config files, known key formats), the secret-named variables
+of .env-style files (also .env files that git ignores), and the bodies of
+private keys. Then it checks each given file for the whole value or any
+8-character piece of it.
 A piece counts only when it does not also occur in the repo outside the lines
 that hold a secret, so a project name, hostname or variable name that merely
 occurs inside a value isn't flagged. A copy of a value on another line (a
 README, a test) is the secret again when the value looks generated: a letter
 and a digit in 8 or more characters.
-Not treated as secrets: local-dev credentials (localhost and compose service
-hosts), a path, a key id, and a .env variable with the name of a setting
+Not treated as secrets: local-dev credentials in a URL (localhost and compose
+service hosts), a path, a key id, and a .env variable with the name of a setting
 (`_REGION`).
 
 Prints each hit as `file:line` plus which secret it came from, without the
@@ -25,7 +26,9 @@ value. Exit code 0 if clean, 1 if anything leaks, 2 if the check could not run
 Limits: it knows only the secrets its detectors find (none on a line of more
 than 4000 characters), and it cannot see a piece shorter than 8 characters.
 A secret that is a plain word (not generated, as above) passes when the repo
-has it on another line. A secret of lower-case words with `/` in it is a path.
+has it on another line. A secret of lower-case letters and digits with `/` in
+it is a path. A connection string password is not known when it has a space at
+its `=`, or a bracket, a quote, `,` or `&` in it.
 A private key that is a list of strings, one for each line, is not known.
 `clean` is a check passed, not proof.
 """

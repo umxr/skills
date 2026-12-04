@@ -11,7 +11,7 @@ given Python (default: this one) and removes the folder. No network. It needs
 import atexit, json, os, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 SK = Path(__file__).resolve().parent
-FIXTURES = SK.parents[2] / "evals/inspect"  # the eval fixtures of the skills repo; not there in an installed skill
+FIXTURES = SK.parent.parent.parent / "evals/inspect"  # the eval fixtures of the skills repo; not there in an installed skill
 PY = sys.argv[1] if len(sys.argv) > 1 else sys.executable
 ENV = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
 M = Path(tempfile.mkdtemp(prefix="inspect-selftest-"))
@@ -513,6 +513,30 @@ ok("r5: the fallback of a `SIGNING_KEY` variable is flagged", rc == 1, o)
 d = repo("r5-open", {"a.txt": "-----BEGIN PRIVATE KEY-----" + " " * 50000 + "!\n"})
 t0 = time.time(); rc, o = chk(d, out("r5-open.md", "x\n")); dt = time.time() - t0
 ok("r5: 50000 spaces after a BEGIN line take under 3 s", rc == 0 and dt < 3, f"{dt:.1f}s {o}")
+
+# ---- round 6
+EOL = ["Kp4wZn8sQv2Lx7T", "Bd6yHc3mRj9Wf5N", "Tg8nXs2vLq6Zc4M", "Wm3nBv6cXz1Lk8Qj", "Zz9Yy8Xx7Ww6Vv5", "Pp9Oo8Ii7Uu6Yy5"]
+d = repo("r6-eol", {".env": "ConnectionStrings__Default=Server=sql-prod.acme.internal;Database=orders;User Id=orders_app;Password=%s\nPG_CONN=host=pg-prod.acme.internal user=orders dbname=orders password=%s\n" % (EOL[0], EOL[1]),
+                    "deploy/docker-compose.yml": "services:\n  api:\n    environment:\n      - ConnectionStrings__Orders=Server=mssql-prod;Database=orders;User Id=orders_app;Password=%s\n" % EOL[2],
+                    "internal/db/db.go": "package db\n\nconst dsn = `host=pg-prod.acme.internal user=orders password=%s`\n" % EOL[3],
+                    "appsettings.json": '{"ConnectionStrings":{"Primary":"Server=a;Database=b;Uid=u;Password=Aa1Bb2Cc3Dd4Ee5;","Replica":"Server=c;Database=d;Uid=u;Password=%s;"}}\n' % EOL[4],
+                    "package.json": json.dumps({"name": "r6", "scripts": {"sync": "psql 'host=pg1 user=app password=Qq1Ww2Ee3Rr4Tt5' && psql 'host=pg2 user=app password=%s'" % EOL[5]}})})
+rc, o, _ = inv(d, "--json", str(M / "r6-eol.json"))
+ok("r6: the summary and the JSON hold no connection string password, also the second one of a line", not any(v in o + (M / "r6-eol.json").read_text() for v in EOL), o[-800:])
+rc, o = chk(d, out("r6-eol.md", "".join(f"{n} {v}\n" for n, v in enumerate(EOL))))
+ok("r6: a connection string password at the end of a line, in backticks, or the second one of a line is flagged", rc == 1 and o.count("LEAK") == 6, o)
+d = repo("r6-code", {"src/db.ts": 'export function createPool({ host = "localhost", user = "app", password = process.env.DB_PASSWORD }: PoolConfig) {\n  const host = cfg.host; const password = cfg.dbPassword;\n}\n',
+                     "src/Db.cs": "class Db {\n    string host = cfg.Host; string password = cfg.DatabasePassword;\n}\n",
+                     "db.py": "conn = connect(host=host, user=user,\n    dbname=name, password=password\n)\n",
+                     "docs/setup.md": 'Connect with `psql "host=HOST user=USER password=PASSWORD dbname=orders"`.\n',
+                     "src/auth.ts": 'export const k = process.env.SIGNING_KEY || "sgn_9f8e7d6c5b4a3210";\n'})
+rc, o, _ = inv(d)
+sec = o.split("## Possible secrets")[-1].split("\n## ")[0] if "## Possible secrets" in o else ""
+ok("r6: code with `password = <name>` and a template with `password=PASSWORD` are no lead", "connection string" not in sec, sec)
+rc, o = chk(d, out("r6-code.md", "| `DB_PASSWORD` | `src/db.ts:1` | the database password |\n\nAlso `cfg.dbPassword` and `cfg.DatabasePassword`.\n"))
+ok("r6: the names of that code are not flagged", rc == 0, o)
+rc, o = chk(d, out("r6-fallback.md", "fallback sgn_9f8e7d6c5b4a3210\n"))
+ok("r6: the `process.env` fallback of a `SIGNING_KEY` variable is flagged", rc == 1, o)
 
 print("\n%d failed" % len(fails) if fails else "\nall passed")
 sys.exit(1 if fails else 0)
