@@ -7,10 +7,11 @@ Usage:
 Prints a Markdown summary to stdout. With --json, also writes the full
 inventory (every package, dependency edge and signal) as JSON.
 
-Standard library only (Python 3.8+; TOML parsing needs 3.11+, and falls back
-to a small regex parser before that). It never runs package managers, builds
-or network calls: it only reads files and, when the root is a git repo, runs
-read-only git commands.
+Standard library only (Python 3.9+; before 3.11 there is no `tomllib`, so TOML
+manifests are read with the small parser in this file, and the summary says
+so). It never runs package managers, builds or network calls: it only reads
+files and, when the root is a git repo, runs read-only git commands. What it
+could not read is listed under "Warnings" at the top of the summary.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ import argparse
 import fnmatch
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -124,6 +126,10 @@ TEST_PATTERNS = [
 
 TODO_RE = re.compile(r"\b(TODO|FIXME|HACK|XXX)\b")
 
+# The end of a name that holds a secret: `password`, `DB_PASSWORD`, `jwtSecret`, `STRIPE_API_KEY`.
+_SECRET_NAME = (r"(?:password|passwd|secret(?:[_-]?key)?|api[_-]?key|access[_-]?token|auth[_-]?token"
+                r"|api[_-]?token|client[_-]?secret|private[_-]?key(?:[_-]?id)?)")
+# Each pattern matches a secret; the group `v`, where there is one, is the value alone.
 SECRET_PATTERNS = [
     ("AWS access key id", re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b")),
     ("private key block", re.compile(r"-----BEGIN (RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY")),
@@ -131,19 +137,41 @@ SECRET_PATTERNS = [
     ("Slack token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b")),
     ("Stripe/OpenAI-style secret key", re.compile(r"\bsk_(live|test)_[A-Za-z0-9]{10,}|\bsk-[A-Za-z0-9_-]{20,}")),
     ("Google API key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
-    ("credentials in URL", re.compile(r"[a-z][a-z0-9+.-]*://[^\s:/@'\"]+:[^\s@'\"]{3,}@[^\s'\"]+", re.I)),
+    ("credentials in URL", re.compile(r"[a-z][a-z0-9+.-]*://[^\s:/@'\"]+:(?P<v>[^\s@'\"]{3,})@[^\s'\"]+", re.I)),
     ("hard-coded secret assignment", re.compile(
-        r"(?i)\b(password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)\b"
-        r"\s*[:=]\s*['\"][^'\"\s$<{]{6,}['\"]")),
+        r"(?i)(?<![A-Za-z0-9])[\w.-]*" + _SECRET_NAME + r"['\"]?\s*[:=]\s*['\"](?P<v>[^'\"\s$<{]{6,})['\"]")),
     ("secret used as env-var fallback default", re.compile(
         r"(?i)(?:(?:getenv|environ\.get|env\.get)\s*\(\s*['\"]\w*(?:SECRET|PASSWORD|PASSWD|TOKEN|API_?KEY|PRIVATE_KEY)\w*['\"]\s*,"
-        r"|process\.env\.\w*(?:SECRET|PASSWORD|TOKEN|API_?KEY)\w*\s*(?:\?\?|\|\|))\s*['\"][^'\"\s$<{]{8,}['\"]")),
+        r"|process\.env\.\w*(?:SECRET|PASSWORD|TOKEN|API_?KEY)\w*\s*(?:\?\?|\|\|))\s*['\"](?P<v>[^'\"\s$<{]{8,})['\"]")),
 ]
+# Config formats where a secret value has no quotes: `DB_PASSWORD: value`, `api.key=value`.
+CONFIG_SECRET_RE = re.compile(
+    r"(?i)^\s*(?:export\s+|-\s+)?['\"]?[\w./-]*" + _SECRET_NAME + r"['\"]?\s*[:=]\s*(?P<v>[^\s'\"$<{#][^\s#]{5,})\s*(?:#.*)?$")
+CONFIG_EXTS = {".yml", ".yaml", ".properties", ".ini", ".cfg", ".conf", ".toml", ".tfvars", ".envrc", ".npmrc", ".pypirc"}
 SECRET_FILE_RE = re.compile(r"(^|/)(\.env(\.[^/]*)?|id_rsa|id_ed25519|.*\.pem|.*\.p12|.*\.pfx|.*\.key|credentials\.json|service-account.*\.json)$")
 SECRET_FILE_OK_RE = re.compile(r"\.(example|sample|template|dist|defaults?)$|\.env\.(example|sample|template|test)$", re.I)
 PLACEHOLDER_RE = re.compile(r"(?i)(example|changeme|change_me|placeholder|dummy|xxx+|your[_-]|<|\$\{|localhost:|user:pass|username:password)")
 
 MAX_TEXT_BYTES = 2_000_000
+
+
+def line_secrets(fname: str, line: str) -> list[tuple[str, str, str]]:
+    """(kind, value, matched text) for each secret on one line of the file `fname`."""
+    if len(line) > 400:
+        return []
+    out = []
+    for kind, rx in SECRET_PATTERNS:
+        for m in rx.finditer(line):
+            value = m.groupdict().get("v") or m.group(0)
+            # A URL is a placeholder as a whole (`user:pass@`, `@localhost:`); other kinds by their value.
+            if not PLACEHOLDER_RE.search(m.group(0) if kind == "credentials in URL" else value):
+                out.append((kind, value, m.group(0)))
+    name = fname.rsplit("/", 1)[-1]
+    if not out and (os.path.splitext(name)[1] in CONFIG_EXTS or name.startswith(".env")):
+        m = CONFIG_SECRET_RE.match(line)
+        if m and not PLACEHOLDER_RE.search(m.group("v")):
+            out.append(("secret value in a config file", m.group("v"), m.group(0)))
+    return out
 
 # Packages under these path segments are test fixtures, not part of the product.
 FIXTURE_RE = re.compile(r"(^|/)(__fixtures__|fixtures?|test-fixtures|testdata|__tests__|__mocks__|snapshots?)(/|$)", re.I)
@@ -181,7 +209,10 @@ def _list_files(root: Path, max_files: int) -> tuple[list[str], bool, str]:
             files = [f for f in files if not any(p in IGNORED_DIRS for p in f.split("/")[:-1])]
             files = [f for f in files if (root / f).is_file()]
             files.sort()
-            return files[:max_files], len(files) > max_files, "git ls-files"
+            if files:
+                return files[:max_files], len(files) > max_files, "git ls-files"
+            # Nothing listed: the root is empty, or it is inside an ignored folder
+            # of an outer repo. Walk the folder so real files are not lost.
     files: list[str] = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in IGNORED_DIRS and not d.endswith(".egg-info"))
@@ -205,6 +236,10 @@ def read_text(path: Path) -> str | None:
     return data.decode("utf-8", errors="replace")
 
 
+# Manifests that exist but could not be parsed; analyse() reports them as a warning.
+UNREADABLE: list[str] = []
+
+
 def load_json(path: Path):
     text = read_text(path)
     if text is None:
@@ -218,6 +253,7 @@ def load_json(path: Path):
         try:
             return json.loads(stripped)
         except Exception:
+            UNREADABLE.append(str(path.resolve()))
             return None
 
 
@@ -225,23 +261,153 @@ def load_toml(path: Path):
     text = read_text(path)
     if text is None:
         return None
-    if tomllib is not None:
+    try:
+        return tomllib.loads(text) if tomllib is not None else toml_lite(text)
+    except Exception:
+        UNREADABLE.append(str(path.resolve()))
+        return None
+
+
+def toml_lite(text: str) -> dict:
+    """TOML reader for Python < 3.11: tables, arrays of tables, dotted and quoted
+    keys, strings, numbers, booleans, arrays and inline tables. It raises on
+    anything else, so a file it cannot read is reported and not half-read."""
+
+    def uncomment(s: str) -> str:
+        quote, j = None, 0
+        while j < len(s):
+            c = s[j]
+            if quote:
+                if c == "\\" and quote == '"':
+                    j += 1
+                elif c == quote:
+                    quote = None
+            elif c in "\"'":
+                quote = c
+            elif c == "#":
+                return s[:j]
+            j += 1
+        return s
+
+    def keys(s: str) -> list[str]:
+        part = r"""\s*(?:"([^"]*)"|'([^']*)'|([A-Za-z0-9_-]+))\s*(?:\.|$)"""
+        if not re.fullmatch(rf"(?:{part})+", s.strip()):
+            raise ValueError(s)
+        return [a or b or c for a, b, c in re.findall(part, s.strip())]
+
+    def value(s: str, i: int):
+        while s[i] in " \t\n":
+            i += 1
+        c = s[i]
+        if c == '"':
+            j = i + 1
+            while s[j] != '"':
+                j += 2 if s[j] == "\\" else 1
+            raw = s[i + 1:j]
+            return re.sub(r'\\(["\\])', r"\1", raw.replace("\\n", "\n").replace("\\t", "\t")), j + 1
+        if c == "'":
+            j = s.index("'", i + 1)
+            return s[i + 1:j], j + 1
+        if c == "[":
+            items, i = [], i + 1
+            while True:
+                while s[i] in " \t\n,":
+                    i += 1
+                if s[i] == "]":
+                    return items, i + 1
+                v, i = value(s, i)
+                items.append(v)
+        if c == "{":
+            table, i = {}, i + 1
+            while True:
+                while s[i] in " \t\n,":
+                    i += 1
+                if s[i] == "}":
+                    return table, i + 1
+                eq = s.index("=", i)
+                path = keys(s[i:eq])
+                v, i = value(s, eq + 1)
+                put(table, path, v)
+        m = re.compile(r"[^\s,\]}]+").match(s, i)
+        tok = m.group(0)
+        if tok in ("true", "false"):
+            return tok == "true", m.end()
         try:
-            return tomllib.loads(text)
-        except Exception:
-            return None
-    return None
+            return int(tok.replace("_", "")), m.end()
+        except ValueError:
+            return tok, m.end()
+
+    def put(table: dict, path: list[str], v) -> None:
+        for k in path[:-1]:
+            table = table.setdefault(k, {})
+        table[path[-1]] = v
+
+    def table_at(path: list[str]) -> dict:
+        t = root
+        for k in path:
+            t = t.setdefault(k, {})
+            if isinstance(t, list):
+                t = t[-1]
+        return t
+
+    root: dict = {}
+    cur = root
+    lines = text.splitlines()
+    n = 0
+    while n < len(lines):
+        raw = lines[n]
+        n += 1
+        line = uncomment(raw).strip()
+        if not line:
+            continue
+        if line.startswith("[["):
+            path = keys(line.strip("[] \t"))
+            cur = {}
+            table_at(path[:-1]).setdefault(path[-1], []).append(cur)
+            continue
+        if line.startswith("["):
+            cur = table_at(keys(line.strip("[] \t")))
+            continue
+        key, eq, rest = line.partition("=")
+        if not eq:
+            raise ValueError(raw)
+        rest = rest.strip()
+        if rest[:3] in ('"""', "'''"):  # multi-line string: keep the text, no escapes
+            body = raw.split(rest[:3], 1)[1]
+            while rest[:3] not in body:
+                body += "\n" + lines[n]
+                n += 1
+            body = body.split(rest[:3], 1)[0]
+            put(cur, keys(key), body[1:] if body.startswith("\n") else body)
+            continue
+        while True:  # an array or inline table can run over several lines
+            try:
+                v, end = value(rest + "\n", 0)
+                break
+            except (IndexError, ValueError):
+                if n >= len(lines):
+                    raise ValueError(raw)
+                rest += "\n" + uncomment(lines[n])
+                n += 1
+        if rest[end:].strip():
+            raise ValueError(raw)
+        put(cur, keys(key), v)
+    return root
 
 
 def yaml_list(text: str, key: str) -> list[str]:
-    """Very small YAML reader: the string items of a top-level list `key:`."""
+    """Very small YAML reader: the string items of a top-level list `key:`,
+    as a block list (indented or not) or a flow list (`key: [a, b]`)."""
     items, inside = [], False
     for line in text.splitlines():
-        if re.match(rf"^{re.escape(key)}\s*:\s*$", line):
+        m = re.match(rf"^{re.escape(key)}\s*:\s*(\[.*\])?\s*(#.*)?$", line)
+        if m:
+            if m.group(1):
+                return [x.strip().strip("'\"") for x in m.group(1)[1:-1].split(",") if x.strip()]
             inside = True
             continue
         if inside:
-            m = re.match(r"^\s+-\s*['\"]?([^'\"#]+?)['\"]?\s*(#.*)?$", line)
+            m = re.match(r"^\s*-\s+['\"]?([^'\"#]+?)['\"]?\s*(#.*)?$", line)
             if m:
                 items.append(m.group(1).strip())
             elif line.strip() and not line.startswith((" ", "\t", "#")):
@@ -319,6 +485,17 @@ def _links_locally(spec: str, local_version: str | None) -> bool:
     return bool(want and have and want[0] == have[0])
 
 
+def as_dict(x) -> dict:
+    """A manifest field that must be a mapping; anything else (a hand-edited file) counts as empty."""
+    return x if isinstance(x, dict) else {}
+
+
+def rel_path(p: str) -> str:
+    """`./a/b/` -> `a/b`, `.` -> ``; a leading `../` stays."""
+    p = re.sub(r"^(\./)+", "", p.strip()).rstrip("/")
+    return "" if p == "." else p
+
+
 def norm_py(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
@@ -336,7 +513,7 @@ def read_node(root: Path, d: str) -> dict | None:
         return None
     deps = {}
     for field in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
-        for k, v in (pj.get(field) or {}).items():
+        for k, v in as_dict(pj.get(field)).items():
             deps.setdefault(k, {"spec": str(v), "kind": field})
     entry = {}
     for k in ("main", "module", "types", "bin", "exports"):
@@ -346,19 +523,19 @@ def read_node(root: Path, d: str) -> dict | None:
         "ecosystem": "node", "name": pj.get("name") or d or "(root)",
         "version": pj.get("version"), "private": bool(pj.get("private")),
         "description": pj.get("description"),
-        "scripts": pj.get("scripts") or {}, "deps": deps, "entry": entry,
+        "scripts": as_dict(pj.get("scripts")), "deps": deps, "entry": entry,
         "manifest": str(PurePosixPath(d, "package.json")) if d else "package.json",
     }
 
 
 def read_cargo(root: Path, d: str) -> dict | None:
     t = load_toml(root / d / "Cargo.toml")
-    if not isinstance(t, dict) or "package" not in t:
+    if not isinstance(t, dict) or not isinstance(t.get("package"), dict):
         return None
     pkg = t["package"]
     deps = {}
     for field in ("dependencies", "dev-dependencies", "build-dependencies"):
-        for k, v in (t.get(field) or {}).items():
+        for k, v in as_dict(t.get(field)).items():
             spec = v if isinstance(v, str) else (
                 "workspace" if isinstance(v, dict) and v.get("workspace") else
                 f"path:{v.get('path')}" if isinstance(v, dict) and v.get("path") else
@@ -426,7 +603,7 @@ def read_python(root: Path, d: str) -> dict | None:
         for k, v in (poetry.get("dependencies") or {}).items():
             if k.lower() != "python":
                 deps[norm_py(k)] = {"spec": v if isinstance(v, str) else json.dumps(v), "kind": "dependencies"}
-        scripts = dict(proj.get("scripts") or {}) | dict(poetry.get("scripts") or {})
+        scripts = {**as_dict(proj.get("scripts")), **as_dict(poetry.get("scripts"))}
         for k, v in ((t.get("tool") or {}).get("uv") or {}).get("sources", {}).items():
             if isinstance(v, dict) and v.get("workspace") and norm_py(k) in deps:
                 deps[norm_py(k)]["spec"] += " (workspace)"
@@ -436,7 +613,7 @@ def read_python(root: Path, d: str) -> dict | None:
         for line in (read_text(req) or "").splitlines():
             line = line.split("#")[0].strip()
             mm = re.match(r"([A-Za-z0-9_.\-]+)(?:\[[^\]]*\])?(.*)", line)
-            if mm and not line.startswith("-"):
+            if mm and not line.startswith("-") and "://" not in line:  # a URL can hold a token
                 key, spec = norm_py(mm.group(1)), mm.group(2).strip() or "*"
                 if key in deps and deps[key]["kind"] != "requirements.txt" and spec != deps[key]["spec"]:
                     req_conflicts.append(f"{key}: pyproject `{deps[key]['spec']}` vs requirements.txt `{spec}`")
@@ -471,6 +648,7 @@ GENERIC_SUFFIX = {".csproj": "dotnet", ".fsproj": "dotnet"}
 # Main analysis
 
 def analyse(root: Path, max_files: int) -> dict:
+    del UNREADABLE[:]
     files, truncated, method = list_files(root, max_files)
     fileset = set(files)
     dirs = {""}
@@ -494,8 +672,14 @@ def analyse(root: Path, max_files: int) -> dict:
             continue
         if SECRET_FILE_RE.search(f) and not SECRET_FILE_OK_RE.search(f):
             secrets.append({"file": f, "line": None, "kind": "sensitive file committed/present"})
-        if lang is None and name not in ("Dockerfile", "Makefile", ".env") and not name.startswith(".env"):
-            continue
+        if lang is None and name != "Makefile" and not name.startswith((".env", "Dockerfile")) \
+                and not name.endswith(".Dockerfile"):
+            # Another file type: small ones are still read, for the secret scan only.
+            try:
+                if (root / f).stat().st_size > 256_000:
+                    continue
+            except OSError:
+                continue
         text = read_text(root / f)
         if text is None:
             continue
@@ -508,18 +692,14 @@ def analyse(root: Path, max_files: int) -> dict:
         if minified:
             continue
         for i, line in enumerate(text.splitlines(), 1):
+            found = line_secrets(f, line)
+            if found:  # the kind only: no character of the value leaves this function
+                secrets.append({"file": f, "line": i, "kind": found[0][0]})
             if lang and lang not in NON_CODE_LANGS and TODO_RE.search(line):
                 todo_by_file[f] += 1
                 if len(todo_samples) < 25:
-                    todo_samples.append(f"{f}:{i}: {line.strip()[:120]}")
-            if len(line) > 400:
-                continue
-            for kind, rx in SECRET_PATTERNS:
-                m = rx.search(line)
-                if m and not PLACEHOLDER_RE.search(m.group(0)):
-                    secrets.append({"file": f, "line": i, "kind": kind,
-                                    "match": m.group(0)[:6] + "…(masked)"})
-                    break
+                    todo_samples.append(f"{f}:{i}: " + ("(possible secret on this line, not shown)"
+                                                        if found else line.strip()[:120]))
 
     code_files = [f for f in file_lines if lang_of(f) not in NON_CODE_LANGS]
     test_files = [f for f in code_files if is_test_path(f) or (
@@ -553,7 +733,10 @@ def analyse(root: Path, max_files: int) -> dict:
         if reader:
             if d in packages and name in ("requirements.txt", "setup.py") and packages[d]["ecosystem"] == "python":
                 continue
-            info = reader(root, d)
+            try:
+                info = reader(root, d)
+            except Exception:  # a manifest with an unexpected structure must not stop the run
+                UNREADABLE.append(str((root / f).resolve()))
         elif name in GENERIC:
             info = read_generic(root, d, name, GENERIC[name])
         elif os.path.splitext(name)[1] in GENERIC_SUFFIX:
@@ -574,47 +757,51 @@ def analyse(root: Path, max_files: int) -> dict:
     problems: list[str] = []
 
     def add_ws(kind: str, source: str, patterns: list[str], eco: str):
+        patterns = [p for p in patterns if isinstance(p, str)]
         matched, unmatched = glob_dirs(root, patterns, dirs)
         with_manifest = [m for m in matched if any(
-            k == m or k.startswith(m + "#") for k in packages) and packages.get(m, {}).get("ecosystem", eco) in (eco, None)]
+            p["path"] == (m or ".") and p["ecosystem"] == eco for p in packages.values())]
         workspaces.append({"tool": kind, "declared_in": source, "patterns": patterns,
                            "members": with_manifest})
         for u in unmatched:
             problems.append(f"{source}: workspace pattern `{u}` matches no directory")
-        for m in matched:
-            if m not in with_manifest and not any(k.startswith(m + "#") for k in packages):
+        # A `**` pattern matches each nested folder, so only the other patterns name members.
+        named, _ = glob_dirs(root, [p for p in patterns if "**" not in p], dirs)
+        for m in named:
+            if m not in with_manifest:
                 problems.append(f"{source}: workspace member `{m}` has no {eco} manifest")
         return with_manifest
 
     root_pj = load_json(root / "package.json") if "package.json" in fileset else None
     if isinstance(root_pj, dict) and root_pj.get("workspaces"):
         ws = root_pj["workspaces"]
-        pats = ws if isinstance(ws, list) else ws.get("packages", [])
-        add_ws("npm/yarn/bun workspaces", "package.json", pats, "node")
+        pats = ws if isinstance(ws, list) else [ws] if isinstance(ws, str) else as_dict(ws).get("packages", [])
+        add_ws("npm/yarn/bun workspaces", "package.json", pats if isinstance(pats, list) else [], "node")
     if "pnpm-workspace.yaml" in fileset:
         add_ws("pnpm workspace", "pnpm-workspace.yaml",
                yaml_list(read_text(root / "pnpm-workspace.yaml") or "", "packages"), "node")
     if "lerna.json" in fileset:
-        lj = load_json(root / "lerna.json") or {}
-        if lj.get("packages"):
+        lj = as_dict(load_json(root / "lerna.json"))
+        if isinstance(lj.get("packages"), list):
             add_ws("Lerna", "lerna.json", lj["packages"], "node")
     if "rush.json" in fileset:
-        rj = load_json(root / "rush.json") or {}
-        add_ws("Rush", "rush.json", [p.get("projectFolder", "") for p in rj.get("projects", [])], "node")
+        rj = as_dict(load_json(root / "rush.json"))
+        add_ws("Rush", "rush.json", [as_dict(p).get("projectFolder", "") for p in rj.get("projects") or []
+                                     if isinstance(rj.get("projects"), list)], "node")
     project_jsons = [f for f in files if f.endswith("/project.json") or f == "project.json"]
     if "nx.json" in fileset or project_jsons:
         workspaces.append({"tool": "Nx", "declared_in": "nx.json" if "nx.json" in fileset else "project.json files",
                            "patterns": [], "members": sorted(str(PurePosixPath(p).parent) for p in project_jsons)})
     if "turbo.json" in fileset:
-        tj = load_json(root / "turbo.json") or {}
-        tasks = list((tj.get("tasks") or tj.get("pipeline") or {}).keys())
+        tj = as_dict(load_json(root / "turbo.json"))
+        tasks = list(as_dict(tj.get("tasks") or tj.get("pipeline")).keys())
         workspaces.append({"tool": "Turborepo (task runner)", "declared_in": "turbo.json",
                            "patterns": [], "members": [], "tasks": tasks})
     root_cargo = load_toml(root / "Cargo.toml") if "Cargo.toml" in fileset else None
-    if isinstance(root_cargo, dict) and "workspace" in root_cargo:
+    if isinstance(root_cargo, dict) and isinstance(root_cargo.get("workspace"), dict):
         w = root_cargo["workspace"]
-        members = add_ws("Cargo workspace", "Cargo.toml", list(w.get("members", [])), "cargo")
-        excl = set(w.get("exclude", []))
+        members = add_ws("Cargo workspace", "Cargo.toml", list(w.get("members") or []), "cargo")
+        excl = {rel_path(x) for x in w.get("exclude") or [] if isinstance(x, str)}
         for k, p in packages.items():
             if p["ecosystem"] == "cargo" and p["path"] not in (".", *members) and p["path"] not in excl:
                 problems.append(f"Cargo.toml: crate `{p['path']}` is not a workspace member (nor excluded)")
@@ -623,20 +810,18 @@ def analyse(root: Path, max_files: int) -> dict:
         uses = []
         for block in re.findall(r"(?ms)^use\s*\((.*?)\)", text):
             uses += [l.split("//")[0].strip() for l in block.splitlines() if l.split("//")[0].strip()]
-        uses += re.findall(r"(?m)^use\s+(\S+)\s*$", text)
-        uses = [u.strip("./") if u not in (".", "./") else "" for u in uses]
-        members = add_ws("Go workspace", "go.work", uses or [""], "go")
+        uses += re.findall(r"(?m)^use\s+([^\s(]+)\s*$", text)
+        # A `../` path is outside the inspected root: it cannot be checked, so it is left out.
+        uses = [rel_path(u) for u in uses if not rel_path(u).startswith("..")] if uses else [""]
+        members = add_ws("Go workspace", "go.work", uses, "go")
         for k, p in packages.items():
             if p["ecosystem"] == "go" and (p["path"] if p["path"] != "." else "") not in members:
                 problems.append(f"go.work: module `{p['path']}` ({p['name']}) is not listed in go.work")
     root_py = load_toml(root / "pyproject.toml") if "pyproject.toml" in fileset else None
     if isinstance(root_py, dict):
-        uvw = ((root_py.get("tool") or {}).get("uv") or {}).get("workspace")
-        if uvw:
-            add_ws("uv workspace", "pyproject.toml", list(uvw.get("members", [])), "python")
-        poetry_pk = ((root_py.get("tool") or {}).get("poetry") or {}).get("packages")
-        if poetry_pk and any(isinstance(x, dict) and x.get("from") for x in poetry_pk):
-            pass
+        uvw = as_dict(as_dict(root_py.get("tool")).get("uv")).get("workspace")
+        if isinstance(uvw, dict):
+            add_ws("uv workspace", "pyproject.toml", list(uvw.get("members") or []), "python")
     for sg in ("settings.gradle", "settings.gradle.kts"):
         if sg in fileset:
             text = read_text(root / sg) or ""
@@ -691,11 +876,17 @@ def analyse(root: Path, max_files: int) -> dict:
     for k, p in packages.items():
         by_name[(p["ecosystem"], norm_py(p["name"]) if p["ecosystem"] == "python" else p["name"])] = k
     edges: list[tuple[str, str, str]] = []
+    internal_mismatch = []
     for k, p in packages.items():
         for dep, meta in p["deps"].items():
             tgt = by_name.get((p["ecosystem"], dep))
             if tgt and p["ecosystem"] == "node" and not _links_locally(meta["spec"], packages[tgt].get("version")):
-                tgt = None  # same name as a local package, but resolves from the registry
+                # Same name as a local package, but the spec resolves from the registry.
+                tv = packages[tgt].get("version")
+                if tgt != k and tv and re.match(r"[\^~>=<v\s]*\d", meta["spec"]):
+                    internal_mismatch.append(f"{p['name']} wants {dep}@{meta['spec']} but the workspace package "
+                                             f"is {tv}, so it does not link to it")
+                tgt = None
             if tgt and tgt != k:
                 edges.append((k, tgt, meta["spec"]))
                 meta["internal"] = True
@@ -744,15 +935,6 @@ def analyse(root: Path, max_files: int) -> dict:
             drift.append({"ecosystem": eco, "dependency": dep, "versions": dict(specs)})
     drift.sort(key=lambda d: (-sum(len(v) for v in d["versions"].values()), d["dependency"]))
 
-    # ---- internal deps declared with a version that doesn't match the target's
-    internal_mismatch = []
-    for a, b, spec in edges:
-        tv = packages[b].get("version")
-        if packages[a]["ecosystem"] == "node" and tv and not spec.startswith(("workspace:", "file:", "link:", "*")):
-            nums = re.findall(r"\d+", spec)
-            if nums and nums[0] != re.findall(r"\d+", tv)[0]:
-                internal_mismatch.append(f"{packages[a]['name']} wants {packages[b]['name']}@{spec} but it is {tv}")
-
     # ---- build/run risks: cheap static checks for "this won't build or ship as committed"
     build_risks: list[str] = []
     names = {f.rsplit("/", 1)[-1] for f in files}
@@ -793,14 +975,24 @@ def analyse(root: Path, max_files: int) -> dict:
             build_risks.append(f"`{f}` copies the whole build context with no .dockerignore"
                                + (f" — this bakes {', '.join(sorted(leaked)[:3])} into the image" if leaked else ""))
     for f in markers.get("Docker Compose", []):
-        text = read_text(root / f) or ""
-        for m in re.finditer(r"context:\s*['\"]?([^'\",}\s]+)", text):
-            c = m.group(1).strip("./") if m.group(1) not in (".", "./") else ""
-            seg = text[m.end(): m.end() + 200]
-            df = re.search(r"dockerfile:\s*['\"]?([^'\",}\s]+)", seg)
-            want = str(PurePosixPath(c or ".", df.group(1))) if df else str(PurePosixPath(c or ".", "Dockerfile"))
-            want = want[2:] if want.startswith("./") else want
-            if want not in fileset and not df:
+        lines = (read_text(root / f) or "").splitlines()
+        indent = lambda l: len(l) - len(l.lstrip())
+        for n, line in enumerate(lines):
+            m = re.search(r"\bcontext:\s*['\"]?([^'\",}\s#]+)", line)
+            if not m or "$" in m.group(1) or m.group(1).startswith("/"):
+                continue
+            # The `dockerfile:` of the same build mapping: on this line (flow style),
+            # or a sibling key at the same indent (block style).
+            block = [line]
+            for step in (-1, 1):
+                j = n + step
+                while 0 <= j < len(lines) and (not lines[j].strip() or indent(lines[j]) >= indent(line)):
+                    if lines[j].strip() and indent(lines[j]) == indent(line):
+                        block.append(lines[j])
+                    j += step
+            df = re.search(r"\bdockerfile:\s*['\"]?([^'\",}\s#]+)", "\n".join(block))
+            want = posixpath.normpath(posixpath.join(posixpath.dirname(f), m.group(1), df.group(1) if df else "Dockerfile"))
+            if not want.startswith("..") and want not in fileset:
                 build_risks.append(f"`{f}` builds context `{m.group(1)}` but there is no Dockerfile at `{want}`")
     if ci:
         eco_ci = {"node": r"\b(npm|pnpm|yarn|bun|npx|node)\b", "cargo": r"\bcargo\b", "go": r"\bgo (build|test|vet)\b",
@@ -811,8 +1003,8 @@ def analyse(root: Path, max_files: int) -> dict:
                 where = ", ".join(sorted(p["path"] for p in packages.values() if p["ecosystem"] == eco)[:5])
                 build_risks.append(f"CI never builds/tests the {eco} code ({where})")
         if "turbo.json" in fileset:
-            tj = load_json(root / "turbo.json") or {}
-            tdefs = tj.get("tasks") or tj.get("pipeline") or {}
+            tj = as_dict(load_json(root / "turbo.json"))
+            tdefs = as_dict(tj.get("tasks") or tj.get("pipeline"))
             tasks = list(tdefs.keys())
             def _name(t):  # "pkg#build" / "^build" / "build" -> "build"
                 return t.lstrip("^").split("#")[-1]
@@ -820,7 +1012,7 @@ def analyse(root: Path, max_files: int) -> dict:
             frontier = list(reached)
             while frontier:
                 t = frontier.pop()
-                for d in (tdefs.get(t) or {}).get("dependsOn", []) if isinstance(tdefs.get(t), dict) else []:
+                for d in as_dict(tdefs.get(t)).get("dependsOn") or []:
                     for cand in tasks:
                         if _name(cand) == _name(d) and cand not in reached:
                             reached.add(cand); frontier.append(cand)
@@ -834,7 +1026,7 @@ def analyse(root: Path, max_files: int) -> dict:
     # ---- git
     git = None
     top = (run_git(root, "rev-parse", "--show-toplevel") or "").strip()
-    if top:
+    if top and method == "git ls-files":  # a walk means git does not track this folder
         scope = ["--", "."]  # keep history scoped to the inspected directory
         count = (run_git(root, "rev-list", "--count", "HEAD", *scope) or "").strip()
         first = (run_git(root, "log", "--reverse", "--format=%as", *scope) or "").split("\n")[0]
@@ -878,8 +1070,23 @@ def analyse(root: Path, max_files: int) -> dict:
     for f in files:
         top_dirs[f.split("/")[0] + ("/" if "/" in f else "")] += 1
 
+    warnings = []
+    if not files:
+        warnings.append("No files found under the root: check the path")
+    if truncated:
+        warnings.append(f"The file list was cut at {max_files} files: what is after it is not in this inventory "
+                        "(raise --max-files)")
+    if tomllib is None and names & {"Cargo.toml", "pyproject.toml"}:
+        warnings.append(f"Python {sys.version_info[0]}.{sys.version_info[1]} has no `tomllib`: Cargo.toml and "
+                        "pyproject.toml were read with a small fallback parser; a newer `python3` (3.11+) is exact")
+    unreadable = sorted({os.path.relpath(u, root.resolve()).replace(os.sep, "/") for u in UNREADABLE})
+    if unreadable:
+        warnings.append("Could not parse " + ", ".join(f"`{u}`" for u in unreadable)
+                        + ": the packages, workspaces and checks that need them are missing below; read them by hand")
+
     return {
         "root": str(root.resolve()), "listing_method": method, "truncated": truncated,
+        "warnings": warnings,
         "shape": shape,
         "totals": {"files": len(files), "code_files": len(code_files),
                    "code_lines": sum(file_lines[f] for f in code_files),
@@ -891,7 +1098,8 @@ def analyse(root: Path, max_files: int) -> dict:
         "workspaces": workspaces,
         "workspace_problems": problems,
         "packages": sorted(packages.values(), key=lambda p: p["path"]),
-        "internal_edges": [{"from": packages[a]["path"], "to": packages[b]["path"], "spec": s} for a, b, s in edges],
+        "internal_edges": [{"from": packages[a]["path"], "to": packages[b]["path"], "spec": s,
+                            "ecosystem": packages[a]["ecosystem"]} for a, b, s in edges],
         "cycles": [[packages[n]["path"] for n in c] for c in cycles],
         "not_depended_on": sorted(p["path"] for k, p in packages.items()
                                   if depended_on[k] == 0 and len(packages) > 1 and p["path"] != "."
@@ -921,6 +1129,11 @@ def md(inv: dict) -> str:
     w = o.append
     t = inv["totals"]
     w(f"# Inventory: `{inv['root']}`\n")
+    if inv["warnings"]:
+        w("## Warnings\n")
+        for x in inv["warnings"]:
+            w(f"- {x}")
+        w("")
     w(f"- **Shape:** {inv['shape']}")
     w(f"- **Files:** {t['files']} ({inv['listing_method']}{', TRUNCATED' if inv['truncated'] else ''}); "
       f"code files {t['code_files']}, code lines {t['code_lines']:,}, test files {t['test_files']}")
@@ -975,15 +1188,15 @@ def md(inv: dict) -> str:
           f"{p['test_files']} | {', '.join(p['languages'])} | {'; '.join(x for x in (scripts, entry) if x)} |")
     if inv["internal_edges"]:
         w(f"\n## Internal dependency graph ({len(inv['internal_edges'])} edges)\n")
-        ids = {p["path"]: f"n{i}" for i, p in enumerate(inv["packages"])}
-        linked = {e["from"] for e in inv["internal_edges"]} | {e["to"] for e in inv["internal_edges"]}
+        ids = {(p["path"], p["ecosystem"]): f"n{i}" for i, p in enumerate(inv["packages"])}
+        linked = {(e[end], e["ecosystem"]) for e in inv["internal_edges"] for end in ("from", "to")}
         if len(linked) <= 30:
             w("```mermaid\ngraph LR")
             for p in inv["packages"]:
-                if p["path"] in linked or (p["path"] != "." and p.get("kind") != "example"):
-                    w(f'  {ids[p["path"]]}["{p["name"]}"]')
+                if (p["path"], p["ecosystem"]) in linked or (p["path"] != "." and p.get("kind") != "example"):
+                    w(f'  {ids[p["path"], p["ecosystem"]]}["{p["name"]}"]')
             for e in inv["internal_edges"]:
-                w(f"  {ids[e['from']]} --> {ids[e['to']]}")
+                w(f"  {ids[e['from'], e['ecosystem']]} --> {ids[e['to'], e['ecosystem']]}")
             w("```")
         else:
             w(f"{len(linked)} packages are linked — too many to draw; full edge list in the JSON. "
@@ -1020,7 +1233,7 @@ def md(inv: dict) -> str:
     if inv["git"] and inv["git"]["churn_12mo"]:
         w("\nMost-changed files (12 months): " + ", ".join(f"`{f}` ({n})" for f, n in inv["git"]["churn_12mo"][:8]))
     if inv["possible_secrets"]:
-        w(f"\n## Possible secrets ({len(inv['possible_secrets'])}) — verify by reading; values masked\n")
+        w(f"\n## Possible secrets ({len(inv['possible_secrets'])}) — verify by reading; no value is shown\n")
         def _is_fixture(s):
             return is_test_path(s["file"]) or bool(re.search(
                 r"(^|/)(docs?|examples?|fixtures?|testdata)(/|$)|example", s["file"], re.I))
@@ -1028,7 +1241,7 @@ def md(inv: dict) -> str:
         for s in ordered[:15]:
             loc = f"{s['file']}:{s['line']}" if s["line"] else s["file"]
             fixture = " — in a test/example/docs file, likely a fixture" if _is_fixture(s) else ""
-            w(f"- `{loc}` — {s['kind']}" + (f" (`{s['match']}`)" if s.get("match") else "") + fixture)
+            w(f"- `{loc}` — {s['kind']}" + fixture)
     w("\n## Docs\n")
     w("READMEs: " + (", ".join(f"`{r}`" for r in inv["readmes"][:12]) or "none"))
     if inv["docs_dirs"]:

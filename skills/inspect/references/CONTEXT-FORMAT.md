@@ -52,7 +52,7 @@ One line per High and Medium finding, worst first, each linking its number in th
 ```markdown
 # <unit name> (`<path>`)
 
-_Part of <project>; system map in [../CONTEXT.md](../CONTEXT.md). Written <date> at <commit>._
+_Part of <project>; system map in [CONTEXT.md](<up>/CONTEXT.md). Written <date> at <commit>._
 
 <Purpose, one or two sentences.>
 
@@ -75,12 +75,14 @@ Env vars this unit reads.
 Unit-specific surprises.
 
 ## Known issues (snapshot at <commit>)
-One-liners linking to the report.
+One-liners linking to the report: `- **High** <finding> — [#1](<up>/CODEBASE_REPORT.md#1)`.
 ```
+
+`<up>` is the relative path from the unit's folder to the inspected root: `../..` for `apps/api/`, `..` for `tools/`.
 
 ## Style
 
 - Present tense, factual, stable. "The gateway forwards the raw body over TCP to `RELAY_ADDR`" — not "I found that…".
 - Every claim names a file. Tables and bullets over paragraphs.
 - Mask secrets exactly as in the report.
-- State-of-the-world claims ("fails as committed") carry the same confirmed/unconfirmed status as the report's matching finding, and link to it.
+- State-of-the-world claims ("fails as committed") carry the same status as the report's matching finding (`confirmed (read)`, `confirmed (ran)` or `unconfirmed`), and link to it.
