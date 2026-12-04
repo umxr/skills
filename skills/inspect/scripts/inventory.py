@@ -126,9 +126,12 @@ TEST_PATTERNS = [
 
 TODO_RE = re.compile(r"\b(TODO|FIXME|HACK|XXX)\b")
 
-# The end of a name that holds a secret: `password`, `DB_PASSWORD`, `jwtSecret`, `STRIPE_API_KEY`.
-_SECRET_NAME = (r"(?:password|passwd|secret(?:[_-]?key)?|api[_-]?key|access[_-]?token|auth[_-]?token"
-                r"|api[_-]?token|client[_-]?secret|private[_-]?key(?:[_-]?id)?)")
+# The end of a name that holds a secret: `password`, `DB_PASS`, `jwtSecret`, `GITLAB_TOKEN`, `authToken`,
+# `STRIPE_API_KEY`, `AWS_SECRET_ACCESS_KEY`. Not a bare `key`, and not `bypass` or `jsonwebtoken`.
+_SECRET_NAME = (r"(?:password|passwd|secret|(?<![A-Za-z])(?:pass|pwd|token)|(?-i:(?<=[a-z])Token)"
+                r"|(?:secret|api|access|private|signing|encryption|master)[_-]?(?:access[_-]?)?key(?:[_-]?id)?)")
+# A quoted value: not a reference to a variable (`$VAR`, `${VAR}`, `{name}`); `$` and `{` can be inside it.
+_QUOTED = r"['\"](?P<v>(?![${])[^'\"\s]{%d,})['\"]"
 # Each pattern matches a secret; the group `v`, where there is one, is the value alone.
 SECRET_PATTERNS = [
     ("AWS access key id", re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b")),
@@ -137,12 +140,12 @@ SECRET_PATTERNS = [
     ("Slack token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b")),
     ("Stripe/OpenAI-style secret key", re.compile(r"\bsk_(live|test)_[A-Za-z0-9]{10,}|\bsk-[A-Za-z0-9_-]{20,}")),
     ("Google API key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
-    ("credentials in URL", re.compile(r"[a-z][a-z0-9+.-]*://[^\s:/@'\"]+:(?P<v>[^\s@'\"]{3,})@[^\s'\"]+", re.I)),
+    ("credentials in URL", re.compile(r"(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://[^\s:/@'\"]*:(?P<v>[^\s@'\"]{3,})@[^\s'\"]+", re.I)),
     ("hard-coded secret assignment", re.compile(
-        r"(?i)(?<![A-Za-z0-9])[\w.-]*" + _SECRET_NAME + r"['\"]?\s*[:=]\s*['\"](?P<v>[^'\"\s$<{]{6,})['\"]")),
+        r"(?i)(?<![\w.-])[\w.-]*" + _SECRET_NAME + r"['\"]?\s*[:=]\s*" + _QUOTED % 6)),
     ("secret used as env-var fallback default", re.compile(
         r"(?i)(?:(?:getenv|environ\.get|env\.get)\s*\(\s*['\"]\w*(?:SECRET|PASSWORD|PASSWD|TOKEN|API_?KEY|PRIVATE_KEY)\w*['\"]\s*,"
-        r"|process\.env\.\w*(?:SECRET|PASSWORD|TOKEN|API_?KEY)\w*\s*(?:\?\?|\|\|))\s*['\"](?P<v>[^'\"\s$<{]{8,})['\"]")),
+        r"|process\.env\.\w*(?:SECRET|PASSWORD|TOKEN|API_?KEY)\w*\s*(?:\?\?|\|\|))\s*" + _QUOTED % 8)),
 ]
 # Config formats where a secret value has no quotes: `DB_PASSWORD: value`, `api.key=value`.
 CONFIG_SECRET_RE = re.compile(
@@ -150,14 +153,16 @@ CONFIG_SECRET_RE = re.compile(
 CONFIG_EXTS = {".yml", ".yaml", ".properties", ".ini", ".cfg", ".conf", ".toml", ".tfvars", ".envrc", ".npmrc", ".pypirc"}
 SECRET_FILE_RE = re.compile(r"(^|/)(\.env(\.[^/]*)?|id_rsa|id_ed25519|.*\.pem|.*\.p12|.*\.pfx|.*\.key|credentials\.json|service-account.*\.json)$")
 SECRET_FILE_OK_RE = re.compile(r"\.(example|sample|template|dist|defaults?)$|\.env\.(example|sample|template|test)$", re.I)
-PLACEHOLDER_RE = re.compile(r"(?i)(example|changeme|change_me|placeholder|dummy|xxx+|your[_-]|<|\$\{|localhost:|user:pass|username:password)")
+PLACEHOLDER_RE = re.compile(r"(?i)(example|changeme|change_me|placeholder|dummy|xxx+|\*\*\*|your[_-]|<[\w .-]+>|\$\{|localhost:|user:pass|username:password"
+                            r"|^[~^>=<]*\d+\.\d+\.\d+)")  # the last one: a version, `"generate-password": "^1.7.0"`
+MAX_LINE = 4000  # a longer line (minified code, a data file) is not searched for secrets
 
 MAX_TEXT_BYTES = 2_000_000
 
 
 def line_secrets(fname: str, line: str) -> list[tuple[str, str, str]]:
     """(kind, value, matched text) for each secret on one line of the file `fname`."""
-    if len(line) > 400:
+    if len(line) > MAX_LINE:
         return []
     out = []
     for kind, rx in SECRET_PATTERNS:
@@ -170,8 +175,26 @@ def line_secrets(fname: str, line: str) -> list[tuple[str, str, str]]:
     if not out and (os.path.splitext(name)[1] in CONFIG_EXTS or name.startswith(".env")):
         m = CONFIG_SECRET_RE.match(line)
         if m and not PLACEHOLDER_RE.search(m.group("v")):
-            out.append(("secret value in a config file", m.group("v"), m.group(0)))
+            out.append(("secret value in a config file", m.group("v").rstrip("'\""), m.group(0)))
     return out
+
+
+def mask_secrets(x):
+    """A copy of manifest data with `****` in place of each secret value in its
+    strings (a token in the URL of a dependency, a password in a script)."""
+    if isinstance(x, dict):
+        return {k: mask_secrets(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [mask_secrets(v) for v in x]
+    if isinstance(x, str):
+        for _, value, _ in line_secrets("", x):
+            x = x.replace(value, "****")
+    return x
+
+
+def is_fixture_path(path: str) -> bool:
+    """A test, example or docs file: a secret in it is likely a fixture."""
+    return is_test_path(path) or bool(re.search(r"(^|/)(docs?|examples?|fixtures?|testdata)(/|$)|example", path, re.I))
 
 # Packages under these path segments are test fixtures, not part of the product.
 FIXTURE_RE = re.compile(r"(^|/)(__fixtures__|fixtures?|test-fixtures|testdata|__tests__|__mocks__|snapshots?)(/|$)", re.I)
@@ -397,14 +420,21 @@ def toml_lite(text: str) -> dict:
 
 def yaml_list(text: str, key: str) -> list[str]:
     """Very small YAML reader: the string items of a top-level list `key:`,
-    as a block list (indented or not) or a flow list (`key: [a, b]`)."""
+    as a block list (indented or not) or a flow list (`key: [a, b]`, on one
+    line or more)."""
+    uncomment = lambda l: re.sub(r"(^|\s)#.*$", "", l)
+    lines = text.splitlines()
     items, inside = [], False
-    for line in text.splitlines():
-        m = re.match(rf"^{re.escape(key)}\s*:\s*(\[.*\])?\s*(#.*)?$", line)
-        if m:
-            if m.group(1):
-                return [x.strip().strip("'\"") for x in m.group(1)[1:-1].split(",") if x.strip()]
-            inside = True
+    for n, line in enumerate(lines):
+        m = re.match(rf"^{re.escape(key)}\s*:(.*)$", line)
+        if m and not inside:
+            rest = uncomment(m.group(1)).strip()
+            if rest.startswith("["):
+                while "]" not in rest and n + 1 < len(lines):
+                    n += 1
+                    rest += " " + uncomment(lines[n])
+                return [x.strip().strip("'\"") for x in rest[1:].split("]")[0].split(",") if x.strip()]
+            inside = not rest
             continue
         if inside:
             m = re.match(r"^\s*-\s+['\"]?([^'\"#]+?)['\"]?\s*(#.*)?$", line)
@@ -490,6 +520,13 @@ def as_dict(x) -> dict:
     return x if isinstance(x, dict) else {}
 
 
+def as_list(x, path: Path) -> list:
+    """A manifest field that must be a list; anything else counts as empty, and the file gets a warning."""
+    if x is not None and not isinstance(x, list):
+        UNREADABLE.append(str(path.resolve()))
+    return x if isinstance(x, list) else []
+
+
 def rel_path(p: str) -> str:
     """`./a/b/` -> `a/b`, `.` -> ``; a leading `../` stays."""
     p = re.sub(r"^(\./)+", "", p.strip()).rstrip("/")
@@ -510,6 +547,8 @@ def under(path: str, pkg_dir: str) -> bool:
 def read_node(root: Path, d: str) -> dict | None:
     pj = load_json(root / d / "package.json")
     if not isinstance(pj, dict):
+        if pj is not None:
+            UNREADABLE.append(str((root / d / "package.json").resolve()))
         return None
     deps = {}
     for field in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
@@ -689,7 +728,7 @@ def analyse(root: Path, max_files: int) -> dict:
             lang_lines[lang] += n
             file_lines[f] = n
         minified = name.endswith((".min.js", ".min.css")) or (n and len(text) / max(n, 1) > 500)
-        if minified:
+        if minified and lang != "JSON":  # a JSON config or credential file is often one long line
             continue
         for i, line in enumerate(text.splitlines(), 1):
             found = line_secrets(f, line)
@@ -743,6 +782,12 @@ def analyse(root: Path, max_files: int) -> dict:
             info = read_generic(root, d, name, GENERIC_SUFFIX[os.path.splitext(name)[1]])
         if info is None:
             continue
+        info = mask_secrets(info)
+        # A hand-edited manifest can hold a number or a mapping where a name or a version must be.
+        if not (isinstance(info["name"], str) and info["name"]):
+            info["name"] = Path(d).name if d else "(root)"
+        v = info["version"]
+        info["version"] = v if isinstance(v, str) else str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
         key = d if d not in packages or packages[d]["ecosystem"] == info["ecosystem"] else f"{d}#{info['ecosystem']}"
         info["path"] = d or "."
         packages[key] = info
@@ -778,16 +823,19 @@ def analyse(root: Path, max_files: int) -> dict:
         pats = ws if isinstance(ws, list) else [ws] if isinstance(ws, str) else as_dict(ws).get("packages", [])
         add_ws("npm/yarn/bun workspaces", "package.json", pats if isinstance(pats, list) else [], "node")
     if "pnpm-workspace.yaml" in fileset:
-        add_ws("pnpm workspace", "pnpm-workspace.yaml",
-               yaml_list(read_text(root / "pnpm-workspace.yaml") or "", "packages"), "node")
+        text = read_text(root / "pnpm-workspace.yaml") or ""
+        pats = yaml_list(text, "packages")
+        if not pats and re.search(r"(?m)^packages\s*:", text):  # a list in a form that yaml_list cannot read
+            UNREADABLE.append(str((root / "pnpm-workspace.yaml").resolve()))
+        add_ws("pnpm workspace", "pnpm-workspace.yaml", pats, "node")
     if "lerna.json" in fileset:
         lj = as_dict(load_json(root / "lerna.json"))
         if isinstance(lj.get("packages"), list):
             add_ws("Lerna", "lerna.json", lj["packages"], "node")
     if "rush.json" in fileset:
         rj = as_dict(load_json(root / "rush.json"))
-        add_ws("Rush", "rush.json", [as_dict(p).get("projectFolder", "") for p in rj.get("projects") or []
-                                     if isinstance(rj.get("projects"), list)], "node")
+        add_ws("Rush", "rush.json", [as_dict(p).get("projectFolder", "")
+                                     for p in as_list(rj.get("projects"), root / "rush.json")], "node")
     project_jsons = [f for f in files if f.endswith("/project.json") or f == "project.json"]
     if "nx.json" in fileset or project_jsons:
         workspaces.append({"tool": "Nx", "declared_in": "nx.json" if "nx.json" in fileset else "project.json files",
@@ -800,8 +848,8 @@ def analyse(root: Path, max_files: int) -> dict:
     root_cargo = load_toml(root / "Cargo.toml") if "Cargo.toml" in fileset else None
     if isinstance(root_cargo, dict) and isinstance(root_cargo.get("workspace"), dict):
         w = root_cargo["workspace"]
-        members = add_ws("Cargo workspace", "Cargo.toml", list(w.get("members") or []), "cargo")
-        excl = {rel_path(x) for x in w.get("exclude") or [] if isinstance(x, str)}
+        members = add_ws("Cargo workspace", "Cargo.toml", as_list(w.get("members"), root / "Cargo.toml"), "cargo")
+        excl = {rel_path(x) for x in as_list(w.get("exclude"), root / "Cargo.toml") if isinstance(x, str)}
         for k, p in packages.items():
             if p["ecosystem"] == "cargo" and p["path"] not in (".", *members) and p["path"] not in excl:
                 problems.append(f"Cargo.toml: crate `{p['path']}` is not a workspace member (nor excluded)")
@@ -810,7 +858,8 @@ def analyse(root: Path, max_files: int) -> dict:
         uses = []
         for block in re.findall(r"(?ms)^use\s*\((.*?)\)", text):
             uses += [l.split("//")[0].strip() for l in block.splitlines() if l.split("//")[0].strip()]
-        uses += re.findall(r"(?m)^use\s+([^\s(]+)\s*$", text)
+        uses += re.findall(r"(?m)^use\s+([^\s(]+)\s*(?://.*)?$", text)
+        uses = [u.strip("\"`") for u in uses]
         # A `../` path is outside the inspected root: it cannot be checked, so it is left out.
         uses = [rel_path(u) for u in uses if not rel_path(u).startswith("..")] if uses else [""]
         members = add_ws("Go workspace", "go.work", uses, "go")
@@ -821,7 +870,7 @@ def analyse(root: Path, max_files: int) -> dict:
     if isinstance(root_py, dict):
         uvw = as_dict(as_dict(root_py.get("tool")).get("uv")).get("workspace")
         if isinstance(uvw, dict):
-            add_ws("uv workspace", "pyproject.toml", list(uvw.get("members") or []), "python")
+            add_ws("uv workspace", "pyproject.toml", as_list(uvw.get("members"), root / "pyproject.toml"), "python")
     for sg in ("settings.gradle", "settings.gradle.kts"):
         if sg in fileset:
             text = read_text(root / sg) or ""
@@ -978,7 +1027,8 @@ def analyse(root: Path, max_files: int) -> dict:
         lines = (read_text(root / f) or "").splitlines()
         indent = lambda l: len(l) - len(l.lstrip())
         for n, line in enumerate(lines):
-            m = re.search(r"\bcontext:\s*['\"]?([^'\",}\s#]+)", line)
+            # `context: <dir>`, or the short form `build: <dir>`.
+            m = re.search(r"(?:\bcontext:|^\s*build:(?!\s*\{))\s*['\"]?([^'\",}\s#]+)", line)
             if not m or "$" in m.group(1) or m.group(1).startswith("/"):
                 continue
             # The `dockerfile:` of the same build mapping: on this line (flow style),
@@ -1012,8 +1062,8 @@ def analyse(root: Path, max_files: int) -> dict:
             frontier = list(reached)
             while frontier:
                 t = frontier.pop()
-                for d in as_dict(tdefs.get(t)).get("dependsOn") or []:
-                    for cand in tasks:
+                for d in as_list(as_dict(tdefs.get(t)).get("dependsOn"), root / "turbo.json"):
+                    for cand in tasks if isinstance(d, str) else ():
                         if _name(cand) == _name(d) and cand not in reached:
                             reached.add(cand); frontier.append(cand)
             missing = [t for t in tasks if _name(t) not in ("dev",) and t not in reached
@@ -1115,7 +1165,8 @@ def analyse(root: Path, max_files: int) -> dict:
         "todo_total": sum(todo_by_file.values()),
         "todo_top_files": todo_by_file.most_common(8),
         "todo_samples": todo_samples,
-        "possible_secrets": secrets[:40],
+        # Product files first: the summary shows the top of this list.
+        "possible_secrets": sorted(secrets, key=lambda x: is_fixture_path(x["file"])),
         "readmes": readmes[:30], "docs_dirs": docs, "agent_docs": agent_docs,
         "git": git,
     }
@@ -1234,14 +1285,12 @@ def md(inv: dict) -> str:
         w("\nMost-changed files (12 months): " + ", ".join(f"`{f}` ({n})" for f, n in inv["git"]["churn_12mo"][:8]))
     if inv["possible_secrets"]:
         w(f"\n## Possible secrets ({len(inv['possible_secrets'])}) — verify by reading; no value is shown\n")
-        def _is_fixture(s):
-            return is_test_path(s["file"]) or bool(re.search(
-                r"(^|/)(docs?|examples?|fixtures?|testdata)(/|$)|example", s["file"], re.I))
-        ordered = sorted(inv["possible_secrets"], key=_is_fixture)
-        for s in ordered[:15]:
+        for s in inv["possible_secrets"][:15]:
             loc = f"{s['file']}:{s['line']}" if s["line"] else s["file"]
-            fixture = " — in a test/example/docs file, likely a fixture" if _is_fixture(s) else ""
+            fixture = " — in a test/example/docs file, likely a fixture" if is_fixture_path(s["file"]) else ""
             w(f"- `{loc}` — {s['kind']}" + fixture)
+        if len(inv["possible_secrets"]) > 15:
+            w(f"- … and {len(inv['possible_secrets']) - 15} more (see JSON)")
     w("\n## Docs\n")
     w("READMEs: " + (", ".join(f"`{r}`" for r in inv["readmes"][:12]) or "none"))
     if inv["docs_dirs"]:

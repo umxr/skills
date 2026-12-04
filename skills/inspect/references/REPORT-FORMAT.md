@@ -51,7 +51,7 @@ Every finding has one status, in these words:
 
 - `confirmed (read)` — you, or the subagent that inspected the unit, read the lines that show it.
 - `confirmed (ran)` — a command in the throwaway copy showed it.
-- `unconfirmed` — inferred. An inventory flag that nobody read in the file is unconfirmed.
+- `unconfirmed` — inferred from what was read; no line shows it. An inventory flag that nobody read in the file is not a finding: name it under Not covered.
 
 ## Before you finish
 
@@ -62,5 +62,5 @@ Every finding has one status, in these words:
 ## Style
 
 - Say each thing once: a problem is explained in exactly one subsection; everywhere else refers to it by number.
-- Low findings can share one subsection as a list of one-liners (each still with `file:line`).
+- Low findings can share one subsection (`### Low findings`) as a list of one-liners. Each keeps its own number and table row, and its line has `file:line` and its status.
 - Link files as relative paths (`apps/api/src/server.ts:12`).
