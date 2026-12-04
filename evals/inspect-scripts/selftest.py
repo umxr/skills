@@ -2,7 +2,10 @@
 """Self-test for inventory.py and check_secrets.py. Run it after each edit of a script.
 
 Usage:
-    python3 selftest.py [python-binary]
+    python3 evals/inspect-scripts/selftest.py [python-binary]
+
+It is here, not in the skill folder, so that an installed skill holds only the
+skill. `evals/run.sh` does not link this folder.
 
 It makes mock repos in a temporary folder, runs the two scripts on them with the
 given Python (default: this one) and removes the folder. No network. It needs
@@ -10,8 +13,9 @@ given Python (default: this one) and removes the folder. No network. It needs
 """
 import atexit, json, os, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
-SK = Path(__file__).resolve().parent
-FIXTURES = SK.parent.parent.parent / "evals/inspect"  # the eval fixtures of the skills repo; not there in an installed skill
+REPO = Path(__file__).resolve().parent.parent.parent
+SK = REPO / "skills/inspect/scripts"  # the two scripts under test
+FIXTURES = REPO / "evals/inspect"  # the eval fixtures
 PY = sys.argv[1] if len(sys.argv) > 1 else sys.executable
 ENV = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
 M = Path(tempfile.mkdtemp(prefix="inspect-selftest-"))
