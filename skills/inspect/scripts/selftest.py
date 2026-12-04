@@ -8,13 +8,14 @@ It makes mock repos in a temporary folder, runs the two scripts on them with the
 given Python (default: this one) and removes the folder. No network. It needs
 `git`. Prints one line for each check; exit code 1 when a check fails.
 """
-import json, os, re, shutil, subprocess, sys, tempfile, time
+import atexit, json, os, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 SK = Path(__file__).resolve().parent
 FIXTURES = SK.parents[2] / "evals/inspect"  # the eval fixtures of the skills repo; not there in an installed skill
 PY = sys.argv[1] if len(sys.argv) > 1 else sys.executable
 ENV = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
 M = Path(tempfile.mkdtemp(prefix="inspect-selftest-"))
+atexit.register(shutil.rmtree, M, ignore_errors=True)  # also after a crash
 fails = []
 
 def repo(name, files, git=True):
@@ -479,6 +480,39 @@ ok("r4: a line of 100000 tabs after a BEGIN line takes under 3 s", rc == 0 and d
 rc, o, _ = inv(repo("r4-nocommit", {"a.py": "x=1\n"}))
 ok("r4: a git repo with no commit prints its branch name", "branch ``" not in o and "no commits" in o, o[:500])
 
-shutil.rmtree(M, ignore_errors=True)
+# ---- round 5
+CS = ["Vx7pQ2mLs9Tz4Kd", "Hn5wRt8yUc3Xb6Mq", "Jk4sDf7gHl2Zx9Cv"]
+d = repo("r5-dsn", {"src/Api/appsettings.json": '{\n  "ConnectionStrings": {\n    "DefaultConnection": "Server=sql-prod.acme.internal;Database=orders;User Id=orders_app;Password=%s;Encrypt=True;"\n  }\n}\n' % CS[0],
+                    "internal/db/db.go": 'package db\n\nconst dsn = "host=pg-prod.acme.internal user=orders password=%s dbname=orders sslmode=require"\n' % CS[1],
+                    "app/settings.py": 'import os, psycopg2\nconn = psycopg2.connect("dbname=orders user=orders password=%s host=pg-prod.acme.internal")\n' % CS[2]
+                                       + 'c2 = connect(host=host, user=user, password=db_password, port=5432)\nc3 = connect(host="db", user="u", password=os.environ["DB_PASSWORD"])\n'
+                                         'c4 = connect(host="db", password=os.getenv("DB_PASSWORD"), user=settings.USER)\nS = "Server=x;Uid=sa;Pwd={password};"\nT = f"host={h} user={u} password={pw} dbname=x"\n'
+                                         'U = "Server=x;Database=y;User Id=sa;Password=${DB_PASSWORD};"\nV = "host=%s password=%s" % (h, p)\n',
+                    "package.json": json.dumps({"name": "r5", "scripts": {"db": "psql 'host=pg-prod.acme.internal user=orders password=Wm3nBv6cXz1Lk8Qj'"}})})
+rc, o, _ = inv(d, "--json", str(M / "r5-dsn.json"))
+sec = o.split("## Possible secrets")[-1].split("\n## ")[0] if "## Possible secrets" in o else ""
+ok("r5: a password in a connection string of pairs is a lead (.NET, Go, Python)", all(x in sec for x in ("appsettings.json:3", "db.go:3", "settings.py:2")), sec)
+ok("r5: a variable, a call or a template as the password is no lead", not re.search(r"settings\.py:(?!2\b)\d", sec), sec)
+ok("r5: the summary and the JSON hold no connection string password", not any(v in o + (M / "r5-dsn.json").read_text() for v in CS + ["Wm3nBv6cXz1Lk8Qj"]), sec)
+rc, o = chk(d, out("r5-dsn.md", "".join(f"{n} {v}\n" for n, v in enumerate(CS))))
+ok("r5: the connection string passwords are flagged", rc == 1 and o.count("LEAK") == 3, o)
+rc, o = chk(d, out("r5-dsn-ok.md", "`DefaultConnection` (`appsettings.json:3`) holds the password of `orders_app` on `sql-prod.acme.internal` (masked). The DSN of `db.go:3` has `sslmode=require`.\n"))
+ok("r5: the host, user and settings of a connection string are not flagged", rc == 0, o)
+
+d = repo("r5-relpath", {".env": "SSL_KEY=certs/server.key\nJWT_PRIVATE_KEY=keys/jwt.pem\nDB_SECRET=myapp/prod/db-v2\nPASSWORD_HASHER=argon2id\nREAL_PASSWORD=Qx7rT2vL9mPw\nAWS_SECRET_ACCESS_KEY=abc9/Xy7Zq2LmN8pQrSabc9Xy7Zq2LmN8pQrS1234\n",
+                        "infra/main.tf": 'resource "aws_secretsmanager_secret" "db" {\n  name = "myapp/prod/db-v2"\n}\n',
+                        "app.properties": "jwt.private.key=classpath:certs/private-2026.pem\nrsa.private-key=file:/etc/keys/rsaKey01.pem\n"})
+rc, o = chk(d, out("r5-relpath.md", "`SSL_KEY` is `certs/server.key`; `JWT_PRIVATE_KEY` is `keys/jwt.pem` (not in the repo). The DB password is in the Secrets Manager secret `myapp/prod/db-v2`. Hashed with `argon2id`. Keys: `classpath:certs/private-2026.pem`, `file:/etc/keys/rsaKey01.pem`.\n"))
+ok("r5: a relative path in lower case, the name of a secret with `/`, a hasher and a `classpath:` value are not flagged", rc == 0, o)
+rc, o = chk(d, out("r5-relpath-leak.md", "Qx7rT2vL9mPw\nabc9/Xy7Zq2LmN8pQrSabc9Xy7Zq2LmN8pQrS1234\n"))
+ok("r5: a base64 value with `/` in it and no `/` at its start is still a secret", rc == 1 and o.count("LEAK") == 2, o)
+
+d = repo("r5-fallback", {"app.py": 'import os\nK = os.environ.get("SIGNING_KEY", "sgn_9f8e7d6c5b4a3210")\n'})
+rc, o = chk(d, out("r5-fallback.md", "fallback sgn_9f8e7d6c5b4a3210\n"))
+ok("r5: the fallback of a `SIGNING_KEY` variable is flagged", rc == 1, o)
+d = repo("r5-open", {"a.txt": "-----BEGIN PRIVATE KEY-----" + " " * 50000 + "!\n"})
+t0 = time.time(); rc, o = chk(d, out("r5-open.md", "x\n")); dt = time.time() - t0
+ok("r5: 50000 spaces after a BEGIN line take under 3 s", rc == 0 and dt < 3, f"{dt:.1f}s {o}")
+
 print("\n%d failed" % len(fails) if fails else "\nall passed")
 sys.exit(1 if fails else 0)

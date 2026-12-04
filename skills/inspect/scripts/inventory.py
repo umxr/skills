@@ -13,7 +13,7 @@ so). It never runs package managers, builds or network calls: it only reads
 files and, when the root is a git repo, runs read-only git commands. What it
 could not read is listed under "Warnings" at the top of the summary.
 """
-# After each edit of this file, run `python3 selftest.py` (the same folder).
+# After each edit of this file, run `selftest.py` of this folder.
 
 from __future__ import annotations
 
@@ -152,10 +152,14 @@ SECRET_PATTERNS = [
     # A token in the query (`?token=`, `&sig=`, `&X-Amz-Signature=`): a value with a digit, not a variable.
     ("credentials in URL", re.compile(r"(?i)[?&](?:[\w-]*(?:token|secret|password|signature|(?:api|access)[_-]?key)|sig)="
                                       r"(?P<v>(?![${<])(?=[^\s&#'\"`)\\]*\d)[^\s&#'\"`)\\]{8,})")),
+    # A `password=` pair in a connection string of pairs (ADO.NET `Server=…;Password=…;`, libpq `host=… password=…`).
+    ("password in a connection string", re.compile(
+        r"(?i)^(?=.*\b(?:server|host|data source|database|dbname|user(?: ?id)?|uid)\s*=).*?[;\s'\"](?:password|pwd)\s*=\s*"
+        r"(?P<v>(?![$<%])[^\s;'\"&,()\[\]{}]{6,})(?=[;\s'\"])")),
     ("hard-coded secret assignment", re.compile(
         r"(?i)(?<![\w.-])[\w.-]*" + _SECRET_NAME + r"['\"]?\s*[:=]\s*" + _QUOTED % 6)),
     ("secret used as env-var fallback default", re.compile(
-        r"(?i)(?:(?:getenv|environ\.get|env\.get)\s*\(\s*['\"]\w*(?:SECRET|PASSWORD|PASSWD|TOKEN|API_?KEY|PRIVATE_KEY)\w*['\"]\s*,"
+        r"(?i)(?:(?:getenv|environ\.get|env\.get)\s*\(\s*['\"]\w*(?:SECRET|PASSWORD|PASSWD|TOKEN|(?:API_?|PRIVATE_|SIGNING_|ENCRYPTION_|MASTER_)KEY)\w*['\"]\s*,"
         r"|process\.env\.\w*(?:SECRET|PASSWORD|TOKEN|API_?KEY)\w*\s*(?:\?\?|\|\|))\s*" + _QUOTED % 8)),
 ]
 # Config formats where a secret value has no quotes: `DB_PASSWORD: value`, `api.key=value`, `//host/:_authToken=value`.
@@ -168,8 +172,10 @@ SECRET_FILE_OK_RE = re.compile(r"\.(example|sample|template|dist|defaults?)$|\.e
 PLACEHOLDER_RE = re.compile(r"(?i)(example|changeme|change_me|placeholder|dummy|xxx+|\*\*\*|your[_-]|<[\w .-]+>|\$\{|localhost:|user:pass|username:password"
                             r"|^[~^>=<]*\d+\.\d+\.\d+"  # a version, `"generate-password": "^1.7.0"`
                             # A path: `./keys/jwt.pem`, `~/.ssh/id_ed25519`, `/oauth2/token`, `/etc/gcp/acme-384912.json`
-                            # (folders in lower case). A base64 value can start with `/`: it is no path.
-                            r"|^(?:~|\.\.?)/[\w./@+-]+$|^/" + _WORDS + r"$|^(?-i:/(?:[a-z.][a-z0-9_.-]*/)+[\w.-]+)$)")
+                            # (folders in lower case), `keys/jwt.pem` (all in lower case), `classpath:certs/jwt.pem`.
+                            # A base64 value can start with `/`: it is no path.
+                            r"|^(?:~|\.\.?)/[\w./@+-]+$|^/" + _WORDS + r"$|^(?-i:/(?:[a-z.][a-z0-9_.-]*/)+[\w.-]+)$"
+                            r"|^(?-i:(?:[a-z.][a-z0-9_.-]*/)+[a-z0-9_.-]+)$|^(?:classpath|file):)")
 MAX_LINE = 4000  # a longer line (minified code, a data file) is not searched for secrets
 
 MAX_TEXT_BYTES = 2_000_000
