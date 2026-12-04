@@ -154,7 +154,7 @@ If it returns `stopped: <reason>` instead of a report, show the user and ask. Do
 - `changes I can't account for: <paths>`: when the user says the files are theirs, run Step 4 again with them as `user's own changes, don't touch: <paths>`. When they aren't, the user decides what happens to them.
 - `can't switch to <branch>: …`: the user's changes are in a file that the branch changed too. Run Step 4 again when the user has committed or moved them.
 - `your file changed during the run: <paths>`: a "don't touch" file was edited after the run started, by an implementer or by the user. Run Step 4 again when the user has looked at the file and it is as they want it.
-- `the project refuses the commit message: …`: a hook wants another format. The round's edits are still in the tree. Ask the user for a format that has `<ID>` in it (`fix(hig): <ID> <summary>`), add it to `Notes:` in `run.md`, and run Step 4 again with the round's paths as `resume, dirty`.
+- `the project refuses the commit message: …`: a hook wants another format. The round's edits are still in the tree. Ask the user for a format that has `<ID>` in it (`fix(hig): <ID> <summary>`), add it to `Notes:` in `run.md`, and run Step 4 again from its git preflight: the "don't touch" paths of the stopped run keep that value, and the other paths are `resume, dirty`.
 
 ## Step 5: Hand back
 

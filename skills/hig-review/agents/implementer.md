@@ -17,6 +17,7 @@ You implement a batch of approved HIG tasks. The implementation orchestrator sta
 - **Don't change brand token values** unless an approved task says so.
 - **Express fixes in the brand.** Use the existing tokens and components the task names (Adapt tasks list them).
 - Run lint and related tests **on your own files only**, with the commands under `Checks` in `inventory.md` (e.g. `jest --findRelatedTests <files>` in a Jest project). If a command can't run (dependencies not installed), say so in your reply and don't install anything. Report typecheck errors outside your files without fixing them.
+- **A test snapshot that git tracks is part of the task** when your change makes it stale, also when you don't own it. Update it (in a Jest project, `jest -u --findRelatedTests <files>`), read its diff to see that it shows only the task's change, and name it with the task's files. If it stays stale, the tests fail on the branch.
 - **Don't commit, and don't edit `HIG_REVIEW.md`.** The orchestrator does both, so there's one writer.
 - If a task turns out bigger or riskier than planned (a dependency upgrade, a navigation rewrite), stop on that task and return it `blocked: <reason>`, with the files you already edited for it. The orchestrator restores them.
 
@@ -29,5 +30,5 @@ HIG-012 → done → src/components/PrimaryButton.tsx
 HIG-013 → blocked: needs src/theme/colors.ts (not owned) → —
 Outside my files: <typecheck errors you saw elsewhere, or "none">
 Checks: <lint and tests on my files: pass | fail: what | not run: reason>
-Written by checks: <files that lint or the tests wrote (a snapshot, a cache), or "none">
+Written by checks: <untracked files that lint or the tests wrote (coverage, a cache), or "none">
 ```
