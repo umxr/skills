@@ -13,6 +13,8 @@ evals/<skill-name>/<case-name>/
 
 The layout is the one `claude plugin eval` reads.
 
+One folder is not a set of cases: `evals/inspect-scripts/selftest.py` tests the two scripts of `inspect` on mock repos (no model run, no cost). Run `python3 evals/inspect-scripts/selftest.py` after each edit of a script.
+
 ## Running them
 
 ```sh

@@ -11,7 +11,7 @@
 
 - If a `CONTEXT.md` already exists, read it first. Update the sections this format defines; keep everything else the team wrote, and never delete their content. If they contradict what the code shows, keep their text and add a dated note under it saying what the code does now.
 - If the repo uses `GLOSSARY.md` / `GLOSSARY-MAP.md` (or `docs/adr/`) for its domain language and decisions, don't duplicate them: link to them from the Glossary section, and use their terms throughout.
-- Re-running the inspection refreshes the header line and the Known issues snapshot; it doesn't start the file over.
+- Re-running the inspection updates the file as above, with a new header line and Known issues snapshot; it doesn't start the file over.
 
 ## Root CONTEXT.md
 
@@ -44,7 +44,7 @@ Domain terms specific to this codebase, one line each (what it IS) — or a link
 A reading order for a newcomer: 5–10 files, each with why.
 
 ## Known issues (snapshot at <commit>)
-One line per High and Medium finding, worst first, each linking its number in the report: `- **High** Committed production DB credentials — [#1](./CODEBASE_REPORT.md#1)`. This is what goes stale first; it is here so a future reader or agent knows the landmines without reading the whole report.
+One line per High and Medium finding, worst first, each with its status and a link to its number in the report: `- **High** · confirmed (read) — Committed production DB credentials — [#1](./CODEBASE_REPORT.md#1)`. This is what goes stale first; it is here so a future reader or agent knows the landmines without reading the whole report.
 ```
 
 ## Per-unit CONTEXT.md (larger monorepos)
@@ -52,7 +52,7 @@ One line per High and Medium finding, worst first, each linking its number in th
 ```markdown
 # <unit name> (`<path>`)
 
-_Part of <project>; system map in [../CONTEXT.md](../CONTEXT.md). Written <date> at <commit>._
+_Part of <project>; system map in [CONTEXT.md](<up>/CONTEXT.md). Written <date> at <commit>._
 
 <Purpose, one or two sentences.>
 
@@ -75,12 +75,14 @@ Env vars this unit reads.
 Unit-specific surprises.
 
 ## Known issues (snapshot at <commit>)
-One-liners linking to the report.
+One-liners with the status, linking to the report: `- **High** · confirmed (read) — <finding> — [#1](<up>/CODEBASE_REPORT.md#1)`.
 ```
+
+`<up>` is the relative path from the unit's folder to the inspected root: `../..` for `apps/api/`, `..` for `tools/`.
 
 ## Style
 
 - Present tense, factual, stable. "The gateway forwards the raw body over TCP to `RELAY_ADDR`" — not "I found that…".
 - Every claim names a file. Tables and bullets over paragraphs.
 - Mask secrets exactly as in the report.
-- State-of-the-world claims ("fails as committed") carry the same confirmed/unconfirmed status as the report's matching finding, and link to it.
+- State-of-the-world claims ("fails as committed") carry the same status as the report's matching finding (`confirmed (read)`, `confirmed (ran)` or `unconfirmed`), and link to it.
