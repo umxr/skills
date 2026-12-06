@@ -542,5 +542,48 @@ ok("r6: the names of that code are not flagged", rc == 0, o)
 rc, o = chk(d, out("r6-fallback.md", "fallback sgn_9f8e7d6c5b4a3210\n"))
 ok("r6: the `process.env` fallback of a `SIGNING_KEY` variable is flagged", rc == 1, o)
 
+# ---- the four defects that were open after round 7
+SH = ["Hx7pQ2mVz9Lk4Wn3", "Rt5yBn8cJd2Fg6Ks", "Mv4zXq9wLp3Nc7Th", "Jc6dWs1nGb8Ym5Qr", "Nf2kPz7xTv4Hd9Lc"]
+d = repo("r7-shell", {"Dockerfile": "FROM python:3.12\nENV API_TOKEN=%s\nARG NPM_TOKEN=%s\nENV DB_PASSWORD %s\nENV APP_SECRET=$BUILD_SECRET\nENV TOKEN_TTL=3600seconds\n" % (SH[0], SH[1], SH[2]),
+                      "scripts/deploy.sh": "#!/bin/sh\nexport DEPLOY_TOKEN=%s\nexport API_TOKEN=$(vault read -field=token secret/api)\nexport PASSWORD_FILE=/run/secrets/db1password\npass show1234mail\n" % SH[3],
+                      "Makefile": "export REGISTRY_PASSWORD := %s\nTOKEN_FILE := build/token1file\n\ndeploy:\n\t./scripts/deploy.sh\n" % SH[4]})
+rc, o, _ = inv(d)
+sec = o.split("## Possible secrets")[-1].split("\n## ")[0] if "## Possible secrets" in o else ""
+ok("r7: a secret with no quotes in a Dockerfile ENV or ARG, a shell export and a Makefile is a lead, and the summary masks it",
+   all(f in sec for f in ("Dockerfile:2", "Dockerfile:3", "Dockerfile:4", "scripts/deploy.sh:2", "Makefile:1")) and not any(v in o for v in SH), sec)
+ok("r7: a variable, a command, a path and a setting in those files are no lead",
+   not any(f in sec for f in ("Dockerfile:5", "Dockerfile:6", "deploy.sh:3", "deploy.sh:4", "deploy.sh:5", "Makefile:2")), sec)
+rc, o = chk(d, out("r7-shell.md", "".join(f"{n} {v}\n" for n, v in enumerate(SH))))
+ok("r7: each of those values is flagged", rc == 1 and o.count("LEAK") == 5, o)
+rc, o = chk(d, out("r7-shell-ok.md", "`API_TOKEN`, `NPM_TOKEN` and `DB_PASSWORD` are in the `Dockerfile` (masked). `PASSWORD_FILE` is /run/secrets/db1password.\n"))
+ok("r7: the names and the path of those files are not flagged", rc == 0, o)
+
+d = repo("r7-kwargs", {"db.py": "conn = connect(host=settings.DB_HOST, user=settings.DB_USER, password=settings.DB_PASSWORD\n)\npool = Pool(host=cfg.host, user=cfg.user, password=db_password_value\n)\n",
+                       "web.config": '<add name="Main" connectionString="Server=sql-prod;Database=orders;User Id=app;Password=Vb3nMq8zLp5Xc2Kd</add>\n'})
+rc, o, _ = inv(d)
+sec = o.split("## Possible secrets")[-1].split("\n## ")[0] if "## Possible secrets" in o else ""
+ok("r7: Python keyword arguments with the password at the end of a line are no lead", "db.py" not in sec, sec)
+rc, o = chk(d, out("r7-kwargs.md", "| `DB_PASSWORD` | `db.py:1` | read from `settings.DB_PASSWORD` |\n\nThe pool uses db_password_value. The config ends with </add>.\n"))
+ok("r7: a row that names `DB_PASSWORD` is not flagged, and an XML end tag is no part of a secret", rc == 0, o)
+rc, o = chk(d, out("r7-xml.md", "pw Vb3nMq8zLp5Xc2Kd\n"))
+ok("r7: the password before an XML end tag is flagged", rc == 1, o)
+
+d = repo("r7-settings", {"src/conf.py": 'import os\nKID = os.environ.get("SIGNING_KEY_ID", "key-2024-prod-01")\nISS = os.getenv("TOKEN_ISSUER", "https-acme-auth1")\nHDR = os.environ.get("API_KEY_HEADER", "X-Acme-Api-Key1")\nHASHER = os.environ.get("PASSWORD_HASHER", "argon2id-v19x")\nREAL = os.environ.get("SIGNING_KEY", "sgn_1a2b3c4d5e6f7a8b")\n',
+                         "src/conf.ts": 'export const iss = process.env.TOKEN_ISSUER || "acme-auth-prod1";\n'})
+rc, o, _ = inv(d)
+sec = o.split("## Possible secrets")[-1].split("\n## ")[0] if "## Possible secrets" in o else ""
+ok("r7: an env fallback of a setting (`SIGNING_KEY_ID`, `TOKEN_ISSUER`, `API_KEY_HEADER`, `PASSWORD_HASHER`) is no lead, a `SIGNING_KEY` one is",
+   "conf.py:6" in sec and not any(f in sec for f in ("conf.py:2", "conf.py:3", "conf.py:4", "conf.py:5", "conf.ts")), sec)
+rc, o = chk(d, out("r7-settings.md", "Key id key-2024-prod-01, issuer https-acme-auth1 (acme-auth-prod1 in TS), header X-Acme-Api-Key1, hasher argon2id-v19x.\n"))
+ok("r7: the values of those settings are not flagged", rc == 0, o)
+
+d = repo("r7-dsn", {".env": "DATABASE_DSN=host=pg-prod.acme.internal port=5432 user=orders_admin dbname=orders password=Ly8cWn3vQx6Zp2Mk sslmode=require\nSENTRY_DSN=a1b2c3d4e5f6a7b8c9d0\n"})
+rc, o = chk(d, out("r7-dsn-ok.md", "The database is `pg-prod.acme.internal`, port 5432, user `orders_admin`, dbname=orders, sslmode=require. The password is in `.env:1` (masked).\n"))
+ok("r7: host, user and settings of a `.env` DSN of pairs are not flagged", rc == 0, o)
+rc, o = chk(d, out("r7-dsn-pw.md", "pw Ly8cWn3vQx6Zp2Mk\n"))
+ok("r7: the password of that DSN is flagged", rc == 1, o)
+rc, o = chk(d, out("r7-dsn-plain.md", "dsn a1b2c3d4e5f6a7b8c9d0\n"))
+ok("r7: a `.env` DSN that is one value is flagged as a whole", rc == 1, o)
+
 print("\n%d failed" % len(fails) if fails else "\nall passed")
 sys.exit(1 if fails else 0)
