@@ -6,7 +6,8 @@ Usage:
 
 Finds secret values in the repo: the detectors of inventory.py (credentials in
 URLs and connection strings, hard-coded secret assignments, env-var fallbacks,
-secret values in config files, known key formats), the secret-named variables
+secret values in config files, generated values with no quotes in a Dockerfile,
+a shell script or a Makefile, known key formats), the secret-named variables
 of .env-style files (also .env files that git ignores), and the bodies of
 private keys. Then it checks each given file for the whole value or any
 8-character piece of it.
@@ -28,7 +29,9 @@ than 4000 characters), and it cannot see a piece shorter than 8 characters.
 A secret that is a plain word (not generated, as above) passes when the repo
 has it on another line. A secret of lower-case letters and digits with `/` in
 it is a path. A connection string password is not known when it has a space at
-its `=`, or a bracket, a quote, `,` or `&` in it.
+its `=`, a `,` before its name, or a bracket, a quote, `<`, `,` or `&` in it.
+A value with no quotes in a Dockerfile, a shell script or a Makefile is known
+only when it has a letter and a digit in 8 or more characters.
 A private key that is a list of strings, one for each line, is not known.
 `clean` is a check passed, not proof.
 """
@@ -50,13 +53,9 @@ MAX_FILES = 150_000
 LOCAL_HOST = re.compile(r"@(localhost|127\.0\.0\.1|0\.0\.0\.0|db|postgres|mysql|redis)[:/]")
 # The value is the text in the quotes, or the text up to a ` #` comment.
 ENV_LINE = re.compile(r"""^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:(['"])(.*?)\2|(.*?))\s*(?:\s#.*)?$""")
-# A variable of a .env file is a secret by its name; hosts, users and settings are not
-# (`TOKEN_ISSUER`, `API_KEY_HEADER`, `TLS_KEY_FILE`).
+# A variable of a .env file is a secret by its name; hosts, users and settings (inv.ENV_SETTING_NAME) are not.
 ENV_SECRET_NAME = re.compile(
     r"(?i)(?:^|_)(SECRET|PASSWORD|PASSWD|PASS|PWD|TOKEN|KEY|APIKEY|CREDENTIALS?|PRIVATE|SALT|DSN)(?:_|$)")
-ENV_SETTING_NAME = re.compile(
-    r"(?i)_(FILE|PATH|DIR|NAME|HEADER|ISSUER|AUDIENCE|ALGO|ALGORITHM|PREFIX|TTL|EXPIRY|EXPIRES(_IN)?|LENGTH|ROUNDS"
-    r"|TYPE|HOST|NETWORK|SUBNET|ENDPOINT|URL|URI|REGION|(?<!SECRET_)ID|PROJECT|BUCKET|ALIAS|ARN|VERSION|HASHER|SCHEME|POLICY)$")
 KEY_FILE = re.compile(r"(^|/)(id_rsa|id_ed25519|[^/]*\.pem|[^/]*\.key)$")
 KEY_BEGIN = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----")
 KEY_PIECE = re.compile(r"[A-Za-z0-9+/=]{16,}")
@@ -105,9 +104,10 @@ def secret_values(root: Path, files: list[str]) -> list[tuple[str, int, str, str
             if secret_file:
                 m = ENV_LINE.match(line)
                 value = (m.group(3) or m.group(4) or "") if m else ""
-                # Not a secret: a setting by its name, a URL.
-                if m and ENV_SECRET_NAME.search(m.group(1)) and not ENV_SETTING_NAME.search(m.group(1)) \
-                        and "://" not in value:
+                # Not a secret: a setting by its name, a URL, a text with a secret in it that a detector
+                # found (a DSN of pairs: the password is the secret, the host and the user are not).
+                if m and ENV_SECRET_NAME.search(m.group(1)) and not inv.ENV_SETTING_NAME.search(m.group(1)) \
+                        and "://" not in value and not any(v != value and v in value for _, v in found):
                     found.append((m.group(1), value))
             for label, value in found:
                 # Not a secret: a placeholder, a path, a file of the repo (from the root or from the folder of `f`).

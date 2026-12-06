@@ -154,11 +154,12 @@ SECRET_PATTERNS = [
     ("credentials in URL", re.compile(r"(?i)[?&](?:[\w-]*(?:token|secret|password|signature|(?:api|access)[_-]?key)|sig)="
                                       r"(?P<v>(?![${<])(?=[^\s&#'\"`)\\]*\d)[^\s&#'\"`)\\]{8,})")),
     # Each `password=` pair of a connection string of pairs (ADO.NET `Server=…;Password=…`, libpq `host=… password=…`),
-    # on a line with CONN_KEY_RE. No space at the `=` (`password = cfg.dbPassword` is code); the value is not a
-    # name in upper case or the word `password` (a template, a variable).
+    # on a line with CONN_KEY_RE. No space at the `=` (`password = cfg.dbPassword` is code) and no `, ` before the
+    # pair (`user=u, password=cfg.pw` is keyword arguments); the value is not a name in upper case or the word
+    # `password` (a template, a variable), and it ends before an XML tag.
     ("password in a connection string", re.compile(
-        r"(?i)(?:^|[;\s'\"`=])(?:password|pwd)=(?P<v>(?![$<%])(?!(?:password|(?-i:[A-Z_]+))(?:[;\s'\"`]|$))"
-        r"[^\s;'\"`&,()\[\]{}]{6,})(?=[;\s'\"`]|$)")),
+        r"(?i)(?:^|(?<!,)[;\s'\"`=])(?:password|pwd)=(?P<v>(?![$<%])(?!(?:password|(?-i:[A-Z_]+))(?:[;\s'\"`<]|$))"
+        r"[^\s;'\"`&,()\[\]{}<]{6,})(?=[;\s'\"`<]|$)")),
     ("hard-coded secret assignment", re.compile(
         r"(?i)(?<![\w.-])[\w.-]*" + _SECRET_NAME + r"['\"]?\s*[:=]\s*" + _QUOTED % 6)),
     ("secret used as env-var fallback default", re.compile(
@@ -169,6 +170,19 @@ CONN_KEY_RE = re.compile(r"(?i)(?:^|[;\s'\"`=])(?:server|host|data source|databa
 # Config formats where a secret value has no quotes: `DB_PASSWORD: value`, `api.key=value`, `//host/:_authToken=value`.
 CONFIG_SECRET_RE = re.compile(
     r"(?i)^\s*(?:export\s+|-\s+)?['\"]?[\w./:-]*" + _SECRET_NAME + r"['\"]?\s*[:=]\s*(?P<v>[^\s'\"$<{#][^\s#]{5,})\s*(?:#.*)?$")
+# A value with no quotes in a Dockerfile (`ENV NAME=value`, `ARG NAME=value`, `ENV NAME value`), a shell script
+# (`export NAME=value`, `NAME=value`) or a Makefile (`NAME := value`). Only a value that looks generated (a letter
+# and a digit in 8 or more characters): these files are full of words, paths and commands.
+SHELL_SECRET_RE = re.compile(
+    r"(?i)^\s*(?:(?:ENV|ARG|export|override)\s+)*[\w.-]*" + _SECRET_NAME + r"(?P<sep>\s*[:?+]?=\s*|(?<=\w)\s+)"
+    r"(?P<v>(?=\S*[A-Za-z])(?=\S*\d)[^\s'\"$<{#(`][^\s#'\"`]{7,})(?=\s|$)")
+SHELL_FILE_RE = re.compile(r"(?i)^(?:(?:Dockerfile|Containerfile)(?:\..*)?|.*\.dockerfile|.*\.(?:sh|bash|zsh|mk)|(?:GNU)?makefile)$")
+# The name of an environment variable that holds a setting, not a secret (`TOKEN_ISSUER`, `API_KEY_HEADER`,
+# `TLS_KEY_FILE`, `SIGNING_KEY_ID`).
+ENV_SETTING_NAME = re.compile(
+    r"(?i)_(FILE|PATH|DIR|NAME|HEADER|ISSUER|AUDIENCE|ALGO|ALGORITHM|PREFIX|TTL|EXPIRY|EXPIRES(_IN)?|LENGTH|ROUNDS"
+    r"|TYPE|HOST|NETWORK|SUBNET|ENDPOINT|URL|URI|REGION|(?<!SECRET_)ID|PROJECT|BUCKET|ALIAS|ARN|VERSION|HASHER|SCHEME|POLICY)$")
+_FALLBACK_NAME = re.compile(r"(?:\(\s*['\"]|process\.env\.)(\w+)")
 CONFIG_EXTS = {  # an extension, or the full name of a dotfile
     ".yml", ".yaml", ".properties", ".ini", ".cfg", ".conf", ".toml", ".tfvars", ".envrc", ".npmrc", ".pypirc"}
 SECRET_FILE_RE = re.compile(r"(^|/)(\.env(\.[^/]*)?|id_rsa|id_ed25519|.*\.pem|.*\.p12|.*\.pfx|.*\.key|credentials\.json|service-account.*\.json)$")
@@ -195,6 +209,8 @@ def line_secrets(fname: str, line: str) -> list[tuple[str, str, str]]:
             continue
         for m in rx.finditer(line):
             value = m.groupdict().get("v") or m.group(0)
+            if kind == "secret used as env-var fallback default" and ENV_SETTING_NAME.search(_FALLBACK_NAME.search(m.group(0)).group(1)):
+                continue
             # A URL is a placeholder as a whole (`user:pass@`, `@localhost:`); other kinds by their value.
             if not PLACEHOLDER_RE.search(m.group(0) if kind == "credentials in URL" else value):
                 out.append((kind, value, m.group(0)))
@@ -203,6 +219,11 @@ def line_secrets(fname: str, line: str) -> list[tuple[str, str, str]]:
         m = CONFIG_SECRET_RE.match(line)
         if m and not PLACEHOLDER_RE.search(m.group("v")):
             out.append(("secret value in a config file", m.group("v").rstrip("'\""), m.group(0)))
+    elif not out and SHELL_FILE_RE.match(name):
+        m = SHELL_SECRET_RE.match(line)
+        # `NAME value` with no `=` is the old form of a Dockerfile ENV only (`pass show mail1234` is a command).
+        if m and not PLACEHOLDER_RE.search(m.group("v")) and ("=" in m.group("sep") or re.match(r"\s*ENV\s", line)):
+            out.append(("secret value with no quotes in a Dockerfile, shell script or Makefile", m.group("v"), m.group(0)))
     return out
 
 
